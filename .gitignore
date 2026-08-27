@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# generated artifacts (rebuilt by `python -m data.generate`)
+data/supplier_triage.db
+data/corpus/
+.env
+*.egg-info/

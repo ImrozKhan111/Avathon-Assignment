@@ -1,0 +1,40 @@
+"""SQLite access — connection, query, and the EXPLAIN dry-run (validation layer 4)."""
+from __future__ import annotations
+import os
+import sqlite3
+
+from .errors import AgentError
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DB_PATH = os.path.join(HERE, "data", "supplier_triage.db")
+
+
+def connect() -> sqlite3.Connection:
+    if not os.path.exists(DB_PATH):
+        raise AgentError(f"database missing at {DB_PATH} — run `python -m data.generate` first")
+    con = sqlite3.connect(DB_PATH)
+    con.row_factory = sqlite3.Row
+    return con
+
+
+def explain(sql: str, params: list, con: sqlite3.Connection | None = None) -> list[str]:
+    """Layer 4: dry-run. Compiles but won't run ⇒ a structural bug ⇒ fail loudly. Returns the
+    query-plan lines (also handy evidence that the query is sane)."""
+    own = con is None
+    con = con or connect()
+    try:
+        rows = con.execute("EXPLAIN QUERY PLAN " + sql, params).fetchall()
+        return [r[-1] for r in rows]
+    finally:
+        if own:
+            con.close()
+
+
+def run(sql: str, params: list, con: sqlite3.Connection | None = None) -> list[dict]:
+    own = con is None
+    con = con or connect()
+    try:
+        return [dict(r) for r in con.execute(sql, params).fetchall()]
+    finally:
+        if own:
+            con.close()

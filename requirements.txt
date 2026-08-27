@@ -1,0 +1,11 @@
+# Deterministic core (crown jewel) — pure stdlib + these:
+pydantic>=2.6,<3
+pytest>=8.0
+
+# Retrieval layer (Contract Analyst). BM25 is implemented in-house (no download,
+# reproducible from a clean clone); these enable the optional dense/FAISS path.
+numpy>=1.26
+# faiss-cpu>=1.8        # optional dense index; BM25 fallback works without it
+
+# LLM providers are pluggable via triage/llm.py; the deterministic path needs none.
+# anthropic>=0.40       # optional hosted provider

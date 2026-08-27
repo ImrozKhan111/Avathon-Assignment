@@ -1,0 +1,155 @@
+"""The four semantic checks — schema validity cannot catch these, and they are where confident
+wrong numbers come from.
+
+  1. join-path reachability — a path must exist through the FK graph; no path ⇒ incoherent,
+     fail rather than guess a cross join.
+  2. FAN-OUT — aggregating a grain across a 1:many join double-counts. The query runs, returns a
+     number, and the number is wrong. Almost nobody checks this. It's the money bug.
+  3. filter-type compatibility — don't compare a date/int column to a supplier name.
+  4. citation existence — every cited chunk id must be in what was actually retrieved
+     (a set-membership test; no model call). Lives here so both analysts share one rule.
+
+Also builds the join plan the compiler renders, since reachability and fan-out both need it.
+"""
+from __future__ import annotations
+from collections import deque
+
+from . import catalog
+from .errors import NoJoinPathError, FanoutError, FilterTypeError, SemanticError
+
+
+def _table_of(table_col: str) -> str:
+    return table_col.split(".", 1)[0]
+
+
+def _adjacency() -> dict[str, list[tuple[str, dict]]]:
+    """Undirected FK adjacency; each edge carries which side is MANY (the fan-out signal)."""
+    adj: dict[str, list[tuple[str, dict]]] = {t: [] for t in catalog.TABLES}
+    for fk in catalog.FKS:
+        child, parent = fk["child"], fk["parent"]
+        cc, pc = fk["on"]
+        on = f"{child}.{cc} = {parent}.{pc}"
+        edge = {"many": child, "one": parent, "on": on}
+        adj[child].append((parent, edge))
+        adj[parent].append((child, edge))
+    return adj
+
+
+def _grain(plan) -> str:
+    grains = {catalog.METRICS[m]["grain"] for m in plan.metric_strs()}
+    if len(grains) > 1:
+        raise SemanticError(
+            f"metrics span multiple grains {sorted(grains)} — cannot combine safely in one query; "
+            "split into separate steps", grains=sorted(grains))
+    return next(iter(grains))
+
+
+def build_join_plan(plan) -> dict:
+    """Resolve the FROM grain + the JOIN steps needed to reach every dimension/filter/metric
+    table. Runs checks 1 and 2. Returns {grain, steps:[{table,on,to_many}], fanout:[...]}.
+    steps are in an order safe to render (each connects to an already-joined table)."""
+    grain = _grain(plan)
+
+    # forced joins declared by metrics (e.g. compound-key unit_price) take precedence
+    forced, forced_tables = [], set()
+    for m in plan.metric_strs():
+        for ej in catalog.METRICS[m].get("extra_joins", []):
+            if ej["table"] in forced_tables:
+                continue
+            forced.append({"table": ej["table"], "on": " AND ".join(ej["on"]),
+                           "to_many": ej["to_many"]})
+            forced_tables.add(ej["table"])
+
+    required = {grain} | forced_tables
+    for d in plan.dimensions:
+        required.add(_table_of(catalog.DIMENSIONS[d]))
+    for f in plan.filters:
+        required.add(_table_of(catalog.FILTERS[f.field]))
+
+    # BFS over the FK graph from grain; forced tables are treated as already reached
+    adj = _adjacency()
+    reached = {grain: None} | {t: None for t in forced_tables}
+    via: dict[str, dict] = {}
+    order: list[str] = []
+    dq = deque([grain, *forced_tables])
+    while dq:
+        u = dq.popleft()
+        for v, edge in adj.get(u, []):
+            if v in reached:
+                continue
+            reached[v] = u
+            via[v] = edge
+            order.append(v)
+            dq.append(v)
+
+    unreachable = [t for t in required if t not in reached]
+    if unreachable:
+        raise NoJoinPathError(
+            f"cannot relate {unreachable} to {grain} through the schema", grain=grain,
+            unreachable=unreachable)
+
+    # collect the tables actually needed (required + bridges on their paths to grain)
+    needed = set(forced_tables)
+    for t in required:
+        cur = t
+        while cur is not None and cur != grain:
+            needed.add(cur)
+            cur = reached[cur]
+
+    steps, fanout = list(forced), []
+    for s in forced:                                       # fan-out on declared joins
+        if s["to_many"]:
+            fanout.append(f"{s['table']} (declared 1:many)")
+    for t in order:                                        # FK joins, in BFS order
+        if t not in needed or t in forced_tables:
+            continue
+        edge = via[t]
+        to_many = (t == edge["many"])                      # stepped from grain-side into a many table
+        steps.append({"table": t, "on": edge["on"], "to_many": to_many})
+        if to_many:
+            fanout.append(f"{t} (1:many via {edge['on']})")
+
+    if fanout:
+        # a grain aggregate over any 1:many join multiplies rows → wrong total. Refuse, with
+        # the offending path, rather than silently return a double-counted number.
+        raise FanoutError(
+            f"aggregating {grain} across a 1:many join would double-count: {', '.join(fanout)}",
+            grain=grain, joins=fanout)
+
+    return {"grain": grain, "steps": steps, "fanout": fanout}
+
+
+# ---- check 3: filter-type compatibility ---------------------------------------------------
+def _looks_numeric(v) -> bool:
+    if isinstance(v, bool):
+        return True
+    if isinstance(v, (int, float)):
+        return True
+    return isinstance(v, str) and v.strip().lstrip("-").replace(".", "", 1).isdigit()
+
+
+def check_filter_types(plan) -> None:
+    for f in plan.filters:
+        col = catalog.FILTERS[f.field]
+        ctype = catalog.column_type(col)
+        vals = f.value if isinstance(f.value, (list, tuple)) else [f.value]
+        if ctype in ("int", "real"):
+            bad = [v for v in vals if not _looks_numeric(v)]
+            if bad:
+                raise FilterTypeError(
+                    f"filter {f.field!r} is numeric ({ctype}) but got {bad!r}", field=f.field)
+        # date columns: accept ISO-ish strings; reject obvious non-dates
+        if ctype == "date":
+            for v in vals:
+                s = str(v)
+                if not (len(s) >= 8 and s[:4].isdigit()):
+                    raise FilterTypeError(
+                        f"filter {f.field!r} is a date but got {v!r}", field=f.field)
+
+
+# ---- check 4: citation existence (shared by the Contract Analyst) -------------------------
+def check_citations(cited_ids, retrieved_ids) -> list[str]:
+    """Return any cited chunk ids that were NOT in the retrieved set (hallucinated citations).
+    Empty list = every citation is grounded."""
+    retrieved = set(retrieved_ids)
+    return [c for c in cited_ids if c not in retrieved]
