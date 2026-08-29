@@ -113,6 +113,13 @@ class PlanNode(BaseModel):
     # Recall-oriented on purpose: getting this wrong costs the answer, so the tables named
     # here are widened by the join graph downstream, and an empty list means "do not narrow".
     subjects: list[str] = []
+    # The entity SURFACES this node concerns, copied from the question — never resolved here,
+    # and never invented. Decomposition splits a question but the mentions used to stay
+    # attached to the whole of it, so both halves of "how many recalls does Hospira have and
+    # what does Teva's contract say" were handed BOTH names and each executor had to work out
+    # which one was its own. Tagging them per node is the planner saying what it already knew
+    # when it wrote the split.
+    mentions: list[str] = []
 
     @field_validator("subjects", mode="after")
     @classmethod
@@ -214,11 +221,19 @@ def system_prompt(doc_types: list[str] | None = None) -> str:
 SYSTEM = system_prompt()
 
 
-def build_user_prompt(question: str, mentions: list[str]) -> str:
+def build_user_prompt(question: str, mentions: list[str], feedback: str | None = None) -> str:
     parts = [f"QUESTION\n{question}"]
     if mentions:
         parts.append("ENTITIES MENTIONED (surface forms; resolution happens downstream)\n"
                      + ", ".join(mentions))
+    if feedback:
+        parts.append(
+            "A PREVIOUS PLAN FOR THIS QUESTION FAILED. What went wrong, per node:\n"
+            f"{feedback}\n"
+            "Plan it DIFFERENTLY. Repeating the same graph will fail the same way. If a node "
+            "asked the tables for something they do not hold, the documents may hold it — and "
+            "the reverse. If a node depended on another that produced nothing, consider "
+            "whether it needed to depend on it at all.")
     return "\n\n".join(parts)
 
 
@@ -231,8 +246,17 @@ class Planner:
         self.system = system_prompt(doc_types)
         self.effort = effort
 
-    def plan(self, question: str, mentions: list[str] | None = None) -> tuple[QueryDAG, dict]:
-        user = build_user_prompt(question, mentions or [])
+    def plan(self, question: str, mentions: list[str] | None = None,
+             feedback: str | None = None) -> tuple[QueryDAG, dict]:
+        """`feedback` is what went wrong last time, fed back for one more attempt.
+
+        A plan can be structurally perfect and still be the wrong plan: it routes to the
+        tables for something only the documents hold, or asks for a measure the catalogue
+        does not have. Those failures are visible only AFTER execution, and until now nothing
+        looked at them — `errors.py` had carried a `replan` flag since the beginning that
+        precisely nothing read.
+        """
+        user = build_user_prompt(question, mentions or [], feedback)
         try:
             raw = self.llm.json(self.system, user, SCHEMA, effort=self.effort)
         except Exception as e:

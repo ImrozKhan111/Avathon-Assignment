@@ -25,23 +25,87 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import db
 from .errors import AgentError
+from . import catalog
 from .planner import PlanNode, QueryDAG
 
 MAX_WORKERS = 4
 
 
-def firm_names_from(rows: list[dict]) -> list[str]:
-    """The entity columns an upstream SQL node can supply to a downstream document node.
-    Reads catalogue dimension names rather than guessing at column titles."""
+# How many distinct values of one dimension travel down an edge. Enough to carry a "top N"
+# answer, bounded because the upstream node may legitimately return `MAX_LIMIT` rows and a
+# thousand-element IN list is a prompt nobody can read and a query nobody meant.
+MAX_HANDOFF_VALUES = 50
+
+
+def scope_to_mentions(resolved: list[tuple[str, str]],
+                      mentions: list[str]) -> list[tuple[str, str]]:
+    """Narrow a whole-question resolution to the entities THIS node is about.
+
+    Entities are linked once, for the question as a whole, which is right — resolution is
+    expensive and belongs in one place. What was wrong was handing every node the whole list:
+    both halves of "how many recalls does Hospira have and what does Teva's contract say"
+    received both firms, and each executor had to infer which was its own from the question
+    text. It usually managed. When it did not, the failure was a confident answer about the
+    wrong company.
+
+    An empty `mentions` means the node named nobody — it inherits from its upstream edge, or
+    concerns no entity — so the full resolution is left alone rather than emptied. Narrowing
+    to nothing would strip scope from every node a planner forgot to tag.
+    """
+    if not mentions or not resolved:
+        return resolved
+    want = {m.strip().lower() for m in mentions if m.strip()}
+    kept = [(fid, surface) for fid, surface in resolved if surface.strip().lower() in want]
+    return kept or resolved
+
+
+def upstream_facts(rows: list[dict]) -> list[tuple[str, list[str]]]:
+    """What an upstream node ESTABLISHED, as (dimension, values) the catalogue recognises.
+
+    Every column an upstream query selected under a dimension alias is a fact the next node
+    can be scoped by — a drug, a dosage form, a recall classification, a year, a firm. The
+    hand-off used to be four hardcoded column names, all of them firm, so "which drugs are in
+    shortage, and what do the contracts say about them" could carry nothing at all: the
+    downstream node saw the question and none of the answer.
+
+    Read from `catalog.DIMENSIONS` rather than listed here, so a dimension added to the
+    catalogue is passable down an edge the moment it exists.
+    """
     if not rows:
         return []
-    out: list[str] = []
-    for col in ("firm", "recall_firm", "registrant", "parent"):
-        if col in rows[0]:
-            out += [str(r[col]) for r in rows if r.get(col)]
-    # de-duplicate, preserve order — the ranking from the upstream query is meaningful
-    seen: set[str] = set()
-    return [x for x in out if not (x in seen or seen.add(x))]
+    out: list[tuple[str, list[str]]] = []
+    for col in rows[0]:
+        if col not in catalog.DIMENSIONS:
+            continue
+        seen: dict[str, None] = {}
+        for r in rows:
+            v = r.get(col)
+            if v is not None and str(v).strip():
+                seen.setdefault(str(v), None)      # de-duplicate, keep upstream ranking
+            if len(seen) >= MAX_HANDOFF_VALUES:
+                break
+        if seen:
+            out.append((col, list(seen)))
+    return out
+
+
+def entity_scope(facts: list[tuple[str, list[str]]]) -> tuple[list[str], list[str]]:
+    """(ids, names) for scoping document retrieval, taken from the same facts.
+
+    Ids beat names: they scope on who a passage is ABOUT rather than on who filed it, and
+    they need no string matching. Which dimensions are ids and which are names comes from the
+    column each one resolves to, not from a list kept here.
+    """
+    ids, names = [], []
+    for dim, values in facts:
+        col = catalog.DIMENSIONS.get(dim, "")
+        if not col.startswith("firms.") and dim not in catalog.RAW_ENTITY_DIMENSIONS:
+            continue
+        if catalog.role(col) == "key":
+            ids += values
+        elif catalog.role(col) in ("categorical", None):
+            names += values
+    return ids, names
 
 
 def render_rows(rows: list[dict], limit: int = 10) -> str:
@@ -79,27 +143,27 @@ class Executor:
         if node.kind == "sql":
             con = db.connect()                       # per-thread; see module docstring
             try:
-                resolved = self.resolve_entities(node.question, con)
-                question = node.question
-                if upstream:
-                    context = "\n\n".join(
-                        render_rows(u.get("rows", [])) for u in upstream if u.get("rows"))
-                    if context:
-                        question = (f"{node.question}\n\nAlready established by an earlier "
-                                    f"step:\n{context}")
-                return self.sql_agent.run(question, con, resolved=resolved,
-                                          subjects=node.subjects)
+                resolved = scope_to_mentions(
+                    self.resolve_entities(node.question, con), node.mentions)
+                # Typed, not narrated. The rows used to be rendered into the question as
+                # prose and the downstream agent had to read a table out of its own prompt
+                # and reinvent the filter. These are catalogue dimension names with values,
+                # so the plan can filter on them directly.
+                established: list[tuple[str, list[str]]] = []
+                for u in upstream:
+                    for dim, values in upstream_facts(u.get("rows", [])):
+                        established.append((dim, values))
+                return self.sql_agent.run(node.question, con, resolved=resolved,
+                                          subjects=node.subjects, established=established)
             finally:
                 con.close()
 
         registrants: list[str] = []
         firm_ids: list[str] = []
         for u in upstream:
-            rows = u.get("rows", [])
-            registrants += firm_names_from(rows)
-            # Resolved ids beat names: they scope on who a passage is ABOUT rather than on
-            # who filed it, and they need no string matching at all.
-            firm_ids += [str(r["firm_id"]) for r in rows if r.get("firm_id")]
+            ids, names = entity_scope(upstream_facts(u.get("rows", [])))
+            firm_ids += ids
+            registrants += names
         # An upstream node narrows to the firms IT found; with no upstream, the question's
         # own resolved entities are the scope.
         if not firm_ids:

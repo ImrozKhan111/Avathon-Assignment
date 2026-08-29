@@ -95,6 +95,13 @@ planner:
     catalogue and makes those choices itself; your job is to say what each node must find out,
     in plain language, as a self-contained question.
 
+    MENTIONS: for each node, copy across the entity surfaces from the question that THAT node
+    is about — exactly as written, never resolved, expanded or corrected. "how many recalls
+    does Hospira have and what does Teva's contract say" splits into a node mentioning
+    ["Hospira"] and a node mentioning ["Teva"], not two nodes mentioning both. When a node
+    inherits its entities from an upstream node ("what do THOSE firms' contracts say"), leave
+    its mentions empty — the edge carries them. Leave it empty too when the node names nobody.
+
     SUBJECTS are the exception, and only for "sql" nodes: list the subjects above that the
     node is about, by name. Tables, never columns. This narrows which column definitions the
     sql executor is shown, which is what keeps it workable as the catalogue grows.

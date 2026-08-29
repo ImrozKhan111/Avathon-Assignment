@@ -60,6 +60,66 @@ def _get_retriever():
     return _retriever
 
 
+# How many times a plan may be reconsidered after being run. ONE, for the same reason the
+# SQL agent repairs once: a second failure is a different problem, and a loop that keeps
+# replanning spends money converging on nothing.
+MAX_REPLANS = 1
+
+
+def replan_feedback(dag, results: dict, etrace: dict) -> str | None:
+    """Why this plan is worth planning again — or None if it is not.
+
+    Deterministic on purpose. Asking a model whether an answer is good enough puts the
+    judgement in the same place that produced it, and the cases that matter are all
+    structural: a node that raised, a node skipped because its dependency raised, and a node
+    that ran cleanly and returned nothing.
+
+    That last one is the reason this exists. An empty result is not an error — the SQL was
+    valid and the rows were genuinely zero — so nothing anywhere treated it as a problem, and
+    "which firms have the most shortages and what do their contracts say" would return the
+    firms with an empty document section and a fluent paragraph explaining that no contracts
+    were found. Often the documents did hold the answer and the plan had simply asked the
+    wrong executor.
+
+    Silent about a node that returned rows OR citations: that node did its job, and re-running
+    a working plan to improve prose is not what a replan is for.
+    """
+    lines = []
+    for node in dag.nodes:
+        failed = etrace.get("failures", {}).get(node.id)
+        if failed:
+            lines.append(f"  [{node.id}] ({node.kind}) {node.question}\n"
+                         f"      FAILED {failed.get('code', '')}: {failed.get('message', '')}")
+            continue
+        r = results.get(node.id)
+        if r is None:
+            continue
+        empty = (not r.get("rows")) if r["kind"] == "sql" else (not r.get("citations"))
+        if empty:
+            found = "no rows" if r["kind"] == "sql" else "no passages"
+            lines.append(f"  [{node.id}] ({node.kind}) {node.question}\n"
+                         f"      RAN but found {found}")
+    return "\n".join(lines) if lines else None
+
+
+def _build_executor(k: int, resolution):
+    """A fresh executor per attempt. The retriever is shared and thread-safe; the database
+    connections are not, so a replan must not reuse the ones a finished run closed."""
+    resolved = resolution.resolved()
+
+    def make():
+        ex = Executor(SQLAgent(Claude(node="sql")),
+                      # `con` is what enables mention-level scoping — without it the branch
+                      # that uses it is unreachable, which is exactly what happened: the
+                      # parameter was added and never passed.
+                      DocsAgent(_get_retriever(), k=k,
+                                con=db.connect(check_same_thread=False)),
+                      resolve_entities=lambda _q, _con: resolved,
+                      resolved_ids=[fid for fid, _surface in resolved])
+        return ex.run
+    return make
+
+
 def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
     """gate -> link -> plan -> DAG -> {sql | docs} -> synthesis.
 
@@ -115,25 +175,38 @@ def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
                 trace["stage"].append(
                     {"node": "session", "closed_clarifications": turn.closed_clarifications})
 
-        # NODE 3 — the planner. What work does this imply, and what depends on what? It
-        # knows the BOUNDARY between the two executors and nothing about columns.
-        dag, ptrace = Planner(Claude(node="planner"), doc_types=doc_types).plan(
-            gated.question, gated.mentions)
-        trace["stage"].append({"node": "planner", **ptrace})
+        # NODE 3 — the planner, and NODE 4 — execution, together, because a plan is only
+        # judged by running it.
+        #
+        # A plan can be structurally perfect and still be the wrong plan: it sends to the
+        # tables something only the documents hold, or asks for a measure the catalogue does
+        # not have. Nothing catches that before execution, and until now nothing caught it
+        # after either — `errors.py` has carried a `replan` flag since the beginning that
+        # precisely nothing read, so the first plan was always the last word.
+        #
+        # ONE retry, for the same reason the SQL agent gets one: a second failure is a
+        # different problem, and a loop that keeps replanning burns money converging on
+        # nothing. The failures are fed back verbatim so the planner is re-deciding with the
+        # evidence rather than guessing again.
+        planner = Planner(Claude(node="planner"), doc_types=doc_types)
+        executor_factory = _build_executor(k, resolution)
 
-        # NODE 4 — execution. Independent nodes run concurrently; a dependent node receives
-        # the upstream rows so it can scope itself to the entities they named.
-        resolved = resolution.resolved()
-        executor = Executor(SQLAgent(Claude(node="sql")),
-                            # `con` is what enables mention-level scoping — without it the
-                            # branch that uses it is unreachable, which is exactly what
-                            # happened: the parameter was added and never passed.
-                            DocsAgent(_get_retriever(), k=k,
-                                      con=db.connect(check_same_thread=False)),
-                            resolve_entities=lambda _q, _con: resolved,
-                            resolved_ids=[fid for fid, _surface in resolved])
-        results, etrace = executor.run(dag)
-        trace["stage"].append({"node": "executor", **etrace})
+        dag = ptrace = results = etrace = None
+        feedback = None
+        for attempt in range(MAX_REPLANS + 1):
+            dag, ptrace = planner.plan(gated.question, gated.mentions, feedback=feedback)
+            ptrace["attempt"] = attempt
+            if feedback:
+                ptrace["replanned_after"] = feedback
+            trace["stage"].append({"node": "planner", **ptrace})
+
+            results, etrace = executor_factory()(dag)
+            etrace["attempt"] = attempt
+            trace["stage"].append({"node": "executor", **etrace})
+
+            feedback = replan_feedback(dag, results, etrace)
+            if not feedback or attempt == MAX_REPLANS:
+                break
 
         tables: dict[str, list[dict]] = {}
         citations: list[dict] = []

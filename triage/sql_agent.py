@@ -190,9 +190,25 @@ SYSTEM = prompts.system("sql")
 
 
 def build_user_prompt(question: str, resolved: list[tuple[str, str]] | None = None,
-                      subjects: list[str] | None = None) -> tuple[str, dict]:
+                      subjects: list[str] | None = None,
+                      established: list[tuple[str, list[str]]] | None = None
+                      ) -> tuple[str, dict]:
     catalogue, slice_trace = describe_catalogue(question, subjects)
     parts = [catalogue, f"QUESTION\n{question}"]
+    if established:
+        # What an upstream node already found, as catalogue dimensions rather than prose.
+        # These used to arrive as a rendered table pasted into the question, which asked the
+        # model to read an answer out of its own prompt and reinvent the filter from it.
+        lines = []
+        for dim, values in established:
+            shown = ", ".join(f'"{v}"' for v in values[:20])
+            more = f" (and {len(values) - 20} more)" if len(values) > 20 else ""
+            lines.append(f'  {dim} in [{shown}]{more}')
+        parts.append(
+            "ESTABLISHED BY AN EARLIER STEP — these are the exact values that step found. "
+            "If this question is about them, filter on the named dimension with `in` and "
+            "these values; do not re-derive them and do not widen beyond them:\n"
+            + "\n".join(lines))
     if resolved:
         lines = "\n".join(f'  "{surface}" -> firm_id = {fid}' for fid, surface in resolved)
         parts.append(
@@ -318,8 +334,9 @@ class SQLAgent:
 
     # ---- the model half --------------------------------------------------------
     def run(self, question: str, con, resolved: list[tuple[str, str]] | None = None,
-            subjects: list[str] | None = None) -> dict:
-        user, slice_trace = build_user_prompt(question, resolved, subjects)
+            subjects: list[str] | None = None,
+            established: list[tuple[str, list[str]]] | None = None) -> dict:
+        user, slice_trace = build_user_prompt(question, resolved, subjects, established)
         trace: dict = {"attempts": [], "catalogue": slice_trace}
         turns = [{"role": "user", "content": user}]
 

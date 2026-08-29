@@ -239,3 +239,28 @@ def test_the_planner_prompt_asks_for_subjects_but_not_columns():
     s = prompts.system("planner")
     assert "SUBJECTS" in s
     assert "Tables, never columns" in s
+
+
+def test_a_node_carries_only_the_mentions_it_concerns():
+    """Decomposition splits a question; the mentions have to split with it. Otherwise both
+    halves of a two-entity question receive both entities and each executor has to infer
+    which is its own."""
+    from triage.planner import PlanNode
+    n = PlanNode(id="a", kind="sql", question="how many recalls does Hospira have",
+                 depends_on=[], mentions=["Hospira"])
+    assert n.mentions == ["Hospira"]
+
+
+def test_mentions_default_to_empty_for_a_node_that_inherits_from_an_edge():
+    """"what do THOSE firms' contracts say" names nobody — the upstream rows carry them."""
+    from triage.planner import PlanNode
+    assert PlanNode(id="a", kind="docs", question="their contracts", depends_on=["x"]).mentions == []
+
+
+def test_the_planner_prompt_asks_for_mentions_without_resolving_them():
+    """Resolution stays in one place. The planner copies surfaces across; the linker maps
+    them to ids, and a planner that started correcting names would be a second linker."""
+    from triage import prompts
+    s = prompts.system("planner")
+    assert "MENTIONS" in s
+    assert "never resolved" in s
