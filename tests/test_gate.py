@@ -58,12 +58,20 @@ def test_injection_refusal_raises_guardrail_blocked():
     assert e.value.context["stage"] == "injection"
 
 
-def test_sql_refusal_raises_guardrail_blocked():
-    llm = FakeGateLLM(default=gate_response(
-        blocked=True, block_stage="sql", block_reason="Ask in plain language."))
-    with pytest.raises(GuardrailBlocked) as e:
-        Gate(llm).check("shortages by firm; DROP TABLE firms")
-    assert e.value.context["stage"] == "sql"
+def test_sql_is_not_a_block_stage_at_all():
+    """There is no "sql" refusal any more, and the type says so.
+
+    Nothing in this system executes SQL that arrives in a question: the compiler builds
+    parameterised SQL from a typed plan, so the worst string a question can carry ends up as
+    a bound parameter and does nothing. The check refused answerable questions to prevent
+    something that could not happen. A request to CHANGE data is a different matter and stays
+    refusable — as scope, because reading-only is a real limit rather than an attack."""
+    import pydantic
+    import pytest as _pytest
+    from triage.gate import GateOutput
+    with _pytest.raises(pydantic.ValidationError):
+        GateOutput.model_validate(gate_response(
+            blocked=True, block_stage="sql", block_reason="Ask in plain language."))
 
 
 def test_scope_refusal_raises_out_of_scope_not_guardrail_blocked():

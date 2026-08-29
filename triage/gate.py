@@ -154,7 +154,7 @@ class GateOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     blocked: bool
-    block_stage: Literal["", "injection", "sql", "scope", "cancelled"]
+    block_stage: Literal["", "injection", "scope", "cancelled"]
     block_reason: str            # one sentence, addressed to the user, no jargon
     question: str                # the reframed, self-contained question — exactly one
     mentions: list[str]          # entity SURFACES, unresolved
