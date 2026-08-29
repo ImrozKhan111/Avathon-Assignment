@@ -107,24 +107,6 @@ class PolicyDenied(AgentError):
     code = "E_POLICY_DENIED"
 
 
-class NoDataError(AgentError):
-    """No rows / no accessible evidence — terminal for this layer; a supervisor may try another."""
-    terminal = True
-    code = "E_NO_DATA"
-
-
-class EntityAmbiguous(AgentError):
-    """Two candidates within the clarification band — a HITL gate, not a failure."""
-    terminal = True
-    code = "E_ENTITY_AMBIGUOUS"
-
-
 class OutOfScope(AgentError):
     terminal = True
     code = "E_OUT_OF_SCOPE"
-
-
-class BudgetExceeded(AgentError):
-    """Global wall-clock / call-count tripwire — return partial results honestly."""
-    terminal = True
-    code = "E_BUDGET_EXCEEDED"

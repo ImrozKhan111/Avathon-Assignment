@@ -249,7 +249,7 @@ def test_the_system_prompt_comes_from_the_yaml_not_the_code():
 
 def test_every_agent_has_a_prompt_and_a_stated_purpose():
     """Asserted as a subset, not an exact set: the roster grows (the extractor and the
-    adjudicator arrived later), and a test that has to be edited every time one is added
+    extractor arrived later), and a test that has to be edited every time one is added
     stops being a statement about correctness."""
     from triage import prompts
     assert {"gate", "planner", "sql", "synth"} <= set(prompts.agents())

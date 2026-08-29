@@ -17,7 +17,6 @@ import pytest
 
 from triage.entities import normalize as nz
 from triage.entities.resolver import NameResolver, split_parent, words
-from triage.planner_rules import known_firms, find_firm
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -107,30 +106,34 @@ def test_multi_token_firms_keep_both_distinctive_tokens(resolver):
     assert any(len(t.split()) >= 2 for t in fres)
 
 
-def test_firm_is_findable_by_the_name_people_actually_write(con):
-    for question, expected_token in [
-        ("how many shortages does Hospira have", "hospira"),
-        ("Fresenius Kabi shortages", "fresenius kabi"),
-    ]:
-        hit = find_firm(con, question)
-        assert hit is not None, question
-        assert hit[1] == expected_token
+def test_a_firm_is_findable_by_the_name_people_actually_write(con):
+    """No feed writes the bare name people use — every observed surface carries a legal
+    suffix — so "Hospira" matches no row by string lookup. The derived match tokens are what
+    make it findable."""
+    from triage.entities import linker
+    for mention, expected in [("Hospira", "FIRM-hospira-inc"),
+                              ("Fresenius Kabi", "FIRM-fresenius-kabi-usa-llc")]:
+        m = linker.resolve_one(con, mention)
+        assert m.status == "resolved" and m.best.firm_id == expected, mention
 
 
-# ---------------------------------------------------------------- ambiguity guard
-def test_ambiguous_single_word_firms_are_not_usable_anchors(con):
-    """'Contract Pharmaceuticals Limited Canada' reduces to "contract". Matching that
-    against "what does its contract say" scoped a query to the wrong firm — a confident
-    wrong answer. The guard is derived from corpus frequency, not a blocklist."""
-    anchors = {tok for _, tok in known_firms(con)}
-    assert "contract" not in anchors
-    assert "hospira" in anchors
+# ---------------------------------------------------------------- where the ambiguity guard went
+def test_an_ordinary_word_that_is_also_a_firm_still_resolves_in_isolation(con):
+    """"Contract Pharmaceuticals Limited Canada" reduces to "contract", and asked to link the
+    mention "contract" the linker answers with that firm — correctly, because in isolation
+    there is nothing else it could mean.
 
-
-def test_anchors_are_most_specific_first(con):
-    """More tokens = more specific, so a subsidiary name is tried before a bare parent."""
-    counts = [len(tok.split()) for _, tok in known_firms(con)]
-    assert counts == sorted(counts, reverse=True)
+    The protection this used to need has MOVED rather than disappeared. `find_firm` scanned
+    an entire question for firm anchors, so "what does its contract say" scoped a query to
+    the wrong company; it needed a corpus-frequency guard to survive. Nothing scans free text
+    for firm names any more — the gate reports which spans are entity mentions and the
+    extractor types them, so the word only reaches the linker when something upstream decided
+    it names a company. The guard is now a typing decision, which is the right place for it.
+    """
+    from triage.entities import linker
+    m = linker.resolve_one(con, "contract")
+    assert m.status == "resolved"
+    assert m.best.firm_id.startswith("FIRM-contract-pharmaceuticals")
 
 
 # ---------------------------------------------------------------- identifiers

@@ -42,13 +42,6 @@ def load(path: str = PROMPTS_PATH) -> dict:
     return _cache
 
 
-def reload(path: str = PROMPTS_PATH) -> dict:
-    """Drop the cache — for tests, and for anyone editing the YAML in a live session."""
-    global _cache
-    _cache = None
-    return load(path)
-
-
 def system(agent: str, **overrides) -> str:
     """The system prompt for one agent, with `${name}` placeholders filled.
 

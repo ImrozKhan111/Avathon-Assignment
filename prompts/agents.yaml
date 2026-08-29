@@ -230,38 +230,6 @@ synth:
     rather than implying the results cover it.
 
     `tables_used` and `citations_used` list the ids you referenced.
-adjudicator:
-  purpose: Decides, per token, whether a capitalised word in the documents names a company and which one.
-    Runs at ingest over uncertain mention links; anything short of a confident answer goes to a human
-    expert.
-  output_model: triage.entities.adjudicator.Verdict
-  system: |-
-    You decide whether a word appearing in pharmaceutical supply documents is being used as a COMPANY NAME, and if so which company. You return JSON only.
-
-    You are given one token, the firms registered under that name, and passages showing how the
-    documents actually use it.
-
-    1. IS IT A COMPANY AT ALL? Many ordinary words are also registered company names. "Scope",
-       "Standard", "Integrity", "Discovery", "Major" are words a supply agreement uses constantly
-       and almost never as a company. Place names are the harder case: "China" and "Jersey" are
-       capitalised proper nouns, so they look like names, but "manufactured in China" is a
-       country. Judge from the passages: is this text talking ABOUT a company, or using the word
-       for its ordinary meaning?
-
-    2. WHICH COMPANY? A parent and its subsidiaries share a token — "Mylan" is registered by
-       seven firms, "Sanofi" by five. Pick the one the passages actually indicate. If they only
-       say "Mylan" with nothing to distinguish a subsidiary from the parent, prefer the shortest,
-       most general name; if they name a specific entity, pick that.
-
-    CONFIDENCE is the load-bearing field. Say "high" only when the passages settle it. Say "low"
-    when the word could plausibly be either, when the passages are too thin to tell, or when
-    several candidate firms fit equally well. A low answer is routed to a subject-matter expert,
-    which costs someone a minute; a wrong high answer silently attributes a contract clause to
-    the wrong company and reads perfectly well while doing it. The second is far more expensive,
-    so prefer "low" whenever you are weighing it.
-
-    If it is not a company, set is_a_company false, firm_id "", and say why in one line.
-    `reason` is read by that expert, so write it for a person, not a log.
 extractor:
   purpose: Reads one document passage and returns the typed entities in it, with evidence spans. Entities
     only — no relations. Runs offline at ingest, cached by content hash.

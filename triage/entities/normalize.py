@@ -33,10 +33,6 @@ _ANY_ID = re.compile(
     r"\b(?:\d{4,5}-\d{3,4}(?:-\d{1,2})?|[DFVBN]-\d{3,4}-\d{4}|(?:NDA|ANDA|BLA)\d{6})\b")
 
 
-def looks_like_id(s: str) -> bool:
-    return bool(_ANY_ID.fullmatch(s.strip()))
-
-
 def id_type(s: str) -> str | None:
     """Most specific first: a package NDC also matches the product NDC prefix pattern."""
     s = s.strip()
@@ -107,7 +103,3 @@ class DrugNormalizer:
 # A module-level default so callers that have not fitted one still behave sensibly; ingest
 # replaces it with a fitted instance built from the snapshot.
 _DEFAULT = DrugNormalizer(frozenset())
-
-
-def normalize_drug(name: str, normalizer: DrugNormalizer | None = None) -> str:
-    return (normalizer or _DEFAULT).normalize(name)
