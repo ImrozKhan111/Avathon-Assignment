@@ -20,8 +20,11 @@ malformed JSON; pydantic stops a plan that is well-formed and wrong.
 """
 from __future__ import annotations
 import json
+import time
 import os
 from pathlib import Path
+
+from . import obs
 
 # Which model runs every node. Overridable per process, because "is the cheap one good
 # enough" is a question the evals can answer rather than one to guess at: run
@@ -155,21 +158,32 @@ class Claude:
             output_config["effort"] = effort or self.effort
         kwargs["output_config"] = output_config
 
+        t0 = time.perf_counter()
         try:
             resp = self._client.messages.create(**kwargs)
         except Exception as e:
+            obs.log("llm.call", model=self.model, node=self.node,
+                    ms=round((time.perf_counter() - t0) * 1000, 1),
+                    ok=False, error=type(e).__name__)
             # The seam exists so callers never import `anthropic` to know what went wrong.
             # Leaking a RateLimitError here would make every caller handle the SDK's
             # exception hierarchy, which is the thing a seam is supposed to prevent.
             raise LLMUnavailable(f"{type(e).__name__}: {e}") from e
 
-        self.calls.append({
+        usage = {
             "model": self.model,
             "input_tokens": resp.usage.input_tokens,
             "output_tokens": resp.usage.output_tokens,
             "cache_read": getattr(resp.usage, "cache_read_input_tokens", 0),
             "stop_reason": resp.stop_reason,
-        })
+        }
+        self.calls.append(usage)
+        # Cache reads are logged because they are most of the cost story: the catalogue and
+        # the system prompts are cached, so a run where they MISS is several times the price
+        # of one where they hit, and nothing else would show you that.
+        obs.log("llm.call", ms=round((time.perf_counter() - t0) * 1000, 1), ok=True,
+                node=self.node, **{k: v for k, v in usage.items() if k != "model"},
+                model=self.model)
         if resp.stop_reason == "refusal":
             raise LLMUnavailable("the model declined the request")
         if resp.stop_reason == "max_tokens":

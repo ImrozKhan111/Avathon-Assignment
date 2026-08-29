@@ -31,7 +31,7 @@ Two entry points define the split: `cli.py` (a question) and `data/build.py`
 - `triage/build/ontology.py`
 - `triage/build/resolver.py`
 
-## shared (8) — both paths
+## shared (9) — both paths
 
 - `triage/core/catalog.py`
 - `triage/core/db.py`
@@ -39,6 +39,7 @@ Two entry points define the split: `cli.py` (a question) and `data/build.py`
 - `triage/core/graph.py`
 - `triage/core/linker.py`
 - `triage/core/llm.py`
+- `triage/core/obs.py`
 - `triage/core/prompts.py`
 - `triage/core/retrieval.py`
 

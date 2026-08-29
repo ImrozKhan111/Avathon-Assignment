@@ -300,3 +300,30 @@ def test_the_scope_reaches_the_sql_agent_not_just_the_plan():
          "depends_on": [], "subjects": [], "mentions": ["Hospira"]}]})
     ex.run(dag)
     assert seen == [[("FIRM-hospira", "Hospira")]]
+
+
+def test_parallelism_survives_the_context_copy():
+    """A guard on a real regression. Correlating logs across threads needs the ContextVar
+    copied into each worker — and `Context.run` refuses to be entered twice at once, so ONE
+    shared copy serialised the wave and three concurrent nodes silently became one. Nothing
+    failed; they just stopped overlapping."""
+    sql = _RecordingSQL(delay=0.2)
+    ex = Executor(sql, _RecordingDocs(), max_workers=4)
+    results, _ = ex.run(_dag(("a", "sql", "qa", []), ("b", "sql", "qb", []),
+                             ("c", "sql", "qc", [])))
+    assert len(results) == 3
+    assert sql.max_concurrent >= 2, "the wave serialised"
+
+
+def test_each_node_logs_under_the_questions_id():
+    from triage.core import obs
+    obs.new_question("q")
+    seen = []
+
+    class _Capture(_RecordingSQL):
+        def run(self, question, con, resolved=None, subjects=None, established=None):
+            seen.append(obs.qid())
+            return super().run(question, con, resolved, subjects, established)
+
+    Executor(_Capture(), _RecordingDocs()).run(_dag(("a", "sql", "q", [])))
+    assert seen == [obs.qid()]

@@ -20,12 +20,13 @@ serialisation it avoids. In practice a plan has at most one document node per wa
 lock is almost never contended.
 """
 from __future__ import annotations
+import contextvars
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
 from ..core import db
 from ..core.errors import AgentError
-from ..core import catalog
+from ..core import catalog, obs
 from .planner import PlanNode, QueryDAG
 
 MAX_WORKERS = 4
@@ -138,6 +139,11 @@ class Executor:
 
     # ---- one node --------------------------------------------------------------
     def _run_node(self, node: PlanNode, results: dict) -> dict:
+        with obs.timer("node.run", node=node.id, kind=node.kind,
+                       depends_on=len(node.depends_on)):
+            return self._execute(node, results)
+
+    def _execute(self, node: PlanNode, results: dict) -> dict:
         upstream = [results[d] for d in node.depends_on if d in results]
 
         if node.kind == "sql":
@@ -194,8 +200,17 @@ class Executor:
             wave: dict = {"level": level, "ran": [n.id for n in runnable],
                           "skipped": [n.id for n in skipped]}
             if runnable:
+                # The correlation id lives in a ContextVar, and a ContextVar does NOT cross
+                # into a pool thread — every node logged `qid: "-"`, which defeats the one
+                # thing the id exists for, since these are the lines that interleave.
+                #
+                # A COPY PER NODE, not one shared copy: `Context.run` refuses to be entered
+                # twice at once, so passing the same context to every submission serialised
+                # the wave and three concurrent nodes silently became one.
                 with ThreadPoolExecutor(max_workers=min(self.max_workers, len(runnable))) as pool:
-                    futures = {pool.submit(self._run_node, n, results): n for n in runnable}
+                    futures = {pool.submit(contextvars.copy_context().run,
+                                           self._run_node, n, results): n
+                               for n in runnable}
                     for fut, n in futures.items():
                         try:
                             results[n.id] = fut.result()

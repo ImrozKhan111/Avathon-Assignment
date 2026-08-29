@@ -33,9 +33,10 @@ Needs ANTHROPIC_API_KEY in .env or the environment. `pytest -q` does not.
 """
 from __future__ import annotations
 import sys
+import time
 import json
 
-from triage.core import db, retrieval
+from triage.core import db, obs, retrieval
 from triage.serve.docs_agent import DocsAgent
 from triage.core import linker
 from triage.serve.executor import Executor
@@ -127,7 +128,13 @@ def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
     correct for a one-shot invocation and wrong for anything a person would call a
     conversation — "and what about its recalls" needs the turn before it to mean anything.
     """
-    trace = {"question": question, "stage": []}
+    # One correlation id per question. Every log line below carries it, which is the only
+    # way to reassemble a run: the executor runs nodes on threads, so their lines interleave.
+    qid = obs.new_question(question)
+    started = time.perf_counter()
+    obs.log("question.start", chars=len(question), k=k, multi_turn=session is not None)
+
+    trace = {"question": question, "qid": qid, "stage": []}
     con = db.connect()
     turn = None
     try:
@@ -235,6 +242,9 @@ def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
                                         "question": msg, "options": [],
                                         "status": first.get("code", "E_NO_ANSWER")},
                                blocked=True, block_stage="capability")
+            obs.log("question.done", ok=False, code=first.get("code", "E_NO_ANSWER"),
+                    ms=round((time.perf_counter() - started) * 1000, 1),
+                    failed_agent=nid, nodes=len(dag.nodes))
             return {"ok": False, "code": first.get("code", "E_NO_ANSWER"),
                     "answer": msg, "failed_agent": nid, "trace": trace}
 
@@ -246,16 +256,29 @@ def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
         out = {"ok": True, "answer": synth["answer"], "tables": tables,
                "citations": citations, "plans": plans, "trace": trace,
                "route": "+".join(sorted({n.kind for n in dag.nodes}))}
+        # The one line a dashboard would chart: outcome, route, shape and wall time. Token
+        # totals stay on the per-call lines rather than being summed here, so a run that dies
+        # mid-question still leaves its cost recorded.
+        obs.log("question.done", ok=True, route=out["route"],
+                ms=round((time.perf_counter() - started) * 1000, 1),
+                nodes=len(dag.nodes), tables=len(tables), citations=len(citations),
+                replanned=sum(1 for st in trace["stage"] if st.get("node") == "planner") - 1)
         if session and turn is not None:
             session.annotate_answer(turn.ord, _summarise(out))
         return out
 
     except AgentError as e:
         trace["stage"].append({"node": "error", "code": e.code, "context": e.context})
+        # A refusal is an OUTCOME, not a crash: `code` is what distinguishes "we cannot answer
+        # that" from "we broke", and charting the two together would hide both.
+        obs.log("question.done", ok=False, code=e.code,
+                ms=round((time.perf_counter() - started) * 1000, 1))
         return {"ok": False, "code": e.code, "answer": e.message,
                 "options": e.context.get("options"), "trace": trace}
     except Exception as e:
         trace["stage"].append({"node": "error", "code": "E_INTERNAL", "detail": str(e)[:300]})
+        obs.log("question.done", ok=False, code="E_INTERNAL", error=type(e).__name__,
+                ms=round((time.perf_counter() - started) * 1000, 1))
         return {"ok": False, "code": "E_INTERNAL", "answer": str(e).splitlines()[0],
                 "trace": trace}
     finally:

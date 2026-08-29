@@ -8,6 +8,12 @@ touches the network, they run rarely, and their output is version-controlled. A 
 therefore never be broken by an upstream data change or an outage.
 """
 import os
+
+# The suite must not emit thousands of log lines, and must not depend on the developer's
+# environment having this set. Done here rather than in each test because `triage.core.obs`
+# reads the destination once, at import.
+os.environ.setdefault("TRIAGE_LOG", "off")
+import os
 import pytest
 
 from triage.core import db, retrieval

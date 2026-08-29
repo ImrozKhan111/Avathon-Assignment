@@ -299,6 +299,20 @@ Stated plainly rather than left to be discovered:
   precision is whatever the two retrievers agreed on. A cross-encoder over the top ~50 is the
   standard next step; it is absent because there is no labelled relevance data here to show
   it helped.
+- **Structured logs, but no monitoring.** `triage/core/obs.py` emits one JSON object per
+  line to stderr — `llm.call` (node, ms, tokens, cache reads), `node.run`, `question.start`
+  and `question.done` — correlated by a per-question `qid`. Nothing aggregates or alerts on
+  them: no dashboards, no SLOs, no error budget. A quality regression would be caught by a
+  person or not at all.
+
+  ```
+  python cli.py "how many recalls does Hospira have" 2>run.log
+  jq -s 'map(select(.event=="llm.call")) | {calls: length,
+         in: (map(.input_tokens)|add), out: (map(.output_tokens)|add)}' run.log
+  ```
+
+  `TRIAGE_LOG=off` silences them; `TRIAGE_LOG=path` appends to a file. Answers go to stdout
+  and logs to stderr, so piping output stays clean.
 - **The catalogue is unversioned.** `catalog/catalog.yaml` is editable without touching code,
   which is the point — but it carries no version and has no migration path. Renaming a metric
   silently invalidates every stored plan and eval case naming it, and nothing detects the

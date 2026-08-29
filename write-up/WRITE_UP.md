@@ -131,6 +131,15 @@ the code.
   molecules. So a question about a drug across contracts cannot be scoped and falls back to
   corpus-wide retrieval — the exact failure that produces a fluent answer about the wrong
   subject. Fixing it needs a brand-to-molecule mapping the current data does not contain.
+- **Structured logs exist; monitoring does not.** Every model call, node execution and
+  question emits a JSON line to stderr — node, latency, input and output tokens, cache reads,
+  and an outcome code, all correlated by a per-question id that survives the executor's
+  threads. That is enough to answer "what did this run do and what did it cost" after the
+  fact. It is not monitoring: nothing ships, aggregates, or alerts on these, there are no
+  dashboards, no SLOs and no error budget, and a regression in answer quality would be
+  noticed by a person or not at all. Cache reads are logged because they are most of the cost
+  story — a run where the catalogue prompt misses cache is several times the price of one
+  where it hits, and no other signal would show that.
 - **The catalogue is unversioned.** It lives in `catalog/catalog.yaml`, which makes it
   editable by a domain expert without touching code — the point — but it carries no version
   and there is no migration path. Renaming a metric silently invalidates every stored plan
