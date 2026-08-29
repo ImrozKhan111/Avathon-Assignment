@@ -12,6 +12,15 @@ data/supply_qa.db
 # but nothing reconstructs it. Kept in its own file so rebuilding the corpus cannot destroy it.
 data/sessions.db
 
+# The uncompressed snapshots are a development convenience — `_load()` reads the .gz and only
+# falls back to these when hand-editing. 25 MB of duplicate committed by a blanket `git add`.
+data/sources/fda_recalls.json
+data/sources/fda_firms.json
+
+# Raw markup as fetched. Kept on disk so re-parsing never needs the network again; not
+# committed, because the parsed corpus in data/corpus/ is what the build reads.
+data/raw_html/
+
 # NOT ignored, deliberately: data/extractions.json — the entity-extraction cache, keyed by
 # chunk content hash. ~900 KB, and regenerating it is 1,240 model calls (~5 minutes, a few
 # dollars). Committing it is the same trade as the corpus snapshot below: a clean clone

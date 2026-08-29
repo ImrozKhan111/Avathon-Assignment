@@ -140,6 +140,9 @@ CREATE TABLE chunks (
   -- answer resolves to a stored copy rather than to a span anyone can go and check.
   start_char INTEGER,
   end_char   INTEGER,
+  -- The breadcrumb of enclosing sections, e.g. "ARTICLE II SUPPLY > 2.03 DELIVERY". A
+  -- retrieved passage can then say where in the agreement it sits, not only which file.
+  section_path TEXT,
   FOREIGN KEY(doc_id) REFERENCES documents(doc_id));
 
 CREATE INDEX idx_short_firm ON shortages(firm_id);
@@ -277,77 +280,50 @@ def clean_heading(raw: str, limit: int = 60) -> str:
 
 
 def chunk_document(text: str, doc_type: str,
-                   max_words: int = 380) -> list[tuple[str, str, int, int]]:
-    """Chunk on the document's own structural boundary, then split anything still oversized.
+                   max_words: int = 380) -> list[tuple[str, str, int, int, str]]:
+    """Cut a document into chunks, from its STRUCTURE rather than by pattern-matching prose.
 
-    Contracts get Article/Section boundaries so a retrieved chunk is a complete, citable
-    obligation rather than a mid-sentence window. Warning letters get their numbered
-    violations. Risk-factor extracts are already paragraph-separated by the fetcher.
+    `doctree` turns the document into sections and blocks; this packs consecutive blocks
+    that share a section into a chunk, and starts a new one when the section changes or the
+    chunk is full. So a boundary is always a boundary the document declared, never one a
+    regex guessed at — which is what produced 639 headings that were really body text.
 
-    Returns (heading, text, start_char, end_char). The offsets are provenance: without them
-    a stored chunk cannot be located in the document it came from, so a citation in an answer
-    resolves to a COPY of the text rather than to a span in the source — unverifiable, and
-    impossible to show a reader in context.
+    Returns (heading, text, start_char, end_char, section_path). The path is the breadcrumb
+    of enclosing sections, so a retrieved passage can say where in the agreement it sits
+    rather than only which file it came from.
     """
-    def _spans(pattern) -> list[tuple[str, str, int, int]]:
-        """(heading, body, start, end) for each paragraph-ish run, offsets into `text`."""
-        out = []
-        for m in pattern.finditer(text):
-            out.append((m.start(), m.end()))
-        return out
+    from triage import doctree
 
-    if doc_type == "risk_factors":
-        parts, pos = [], 0
-        for p in text.split("\n\n"):
-            start = text.index(p, pos) if p.strip() else pos
-            if p.strip():
-                parts.append(("", p.strip(), start, start + len(p)))
-            pos = start + len(p)
-    else:
-        pat = _LETTER_HEAD if doc_type == "warning_letter" else _CONTRACT_HEAD
-        marks = [(m.start(), m.group(1).strip()) for m in pat.finditer(text)]
-        if not marks:
-            parts, pos = [], 0
-            for p in re.split(r"\n\s*\n", text):
-                start = text.index(p, pos) if p.strip() else pos
-                if p.strip():
-                    parts.append(("", p.strip(), start, start + len(p)))
-                pos = start + len(p)
-        else:
-            parts = []
-            if marks[0][0] > 200:
-                parts.append(("preamble", text[:marks[0][0]].strip(), 0, marks[0][0]))
-            for i, (pos, head) in enumerate(marks):
-                end = marks[i + 1][0] if i + 1 < len(marks) else len(text)
-                parts.append((clean_heading(head), text[pos:end].strip(), pos, end))
+    nodes = doctree.from_text(text)
+    blocks = doctree.blocks(nodes)
+    if not blocks:
+        return []
 
-    out: list[tuple[str, str, int, int]] = []
-    for head, body, start, end in parts:
-        words = body.split()
-        if not words:
-            continue
-        if len(words) <= max_words:
-            out.append((head, body, start, end))
-            continue
-        # oversized section: split on sentence boundaries, carrying the heading forward so
-        # every piece stays attributable to its clause. Offsets are tracked through the split
-        # so each piece still points at its own span, not at the whole section.
-        sents = re.split(r"(?<=[.;])\s+", body)
-        cur: list[str] = []
-        cur_start = start
-        consumed = 0
-        for sent in sents:
-            if sum(len(x.split()) for x in cur) + len(sent.split()) > max_words and cur:
-                joined = " ".join(cur)
-                out.append((head, joined, cur_start, cur_start + len(joined)))
-                cur_start += consumed
-                cur, consumed = [], 0
-            cur.append(sent)
-            consumed += len(sent) + 1
-        if cur:
-            joined = " ".join(cur)
-            out.append((head, joined, cur_start, cur_start + len(joined)))
-    return [(h, b, s0, s1) for h, b, s0, s1 in out if len(b.split()) >= 12]
+    out: list[tuple[str, str, int, int, str]] = []
+    cur: list[doctree.Node] = []
+
+    def flush() -> None:
+        if not cur:
+            return
+        body = "\n\n".join(n.text for n in cur)
+        if len(body.split()) >= 12:
+            path = cur[0].path
+            out.append((path[-1] if path else "", body, cur[0].start, cur[-1].end,
+                        " > ".join(path)))
+        cur.clear()
+
+    for node in blocks:
+        same_section = not cur or node.path == cur[0].path
+        would_fit = sum(len(n.text.split()) for n in cur) + len(node.text.split()) <= max_words
+        if cur and not (same_section and would_fit):
+            flush()
+        cur.append(node)
+        # A single block larger than the budget is its own chunk; splitting mid-clause to
+        # hit a word count would cut an obligation in half.
+        if len(node.text.split()) >= max_words:
+            flush()
+    flush()
+    return out
 
 
 def load_documents(alias_map: dict) -> tuple[list[dict], list[dict]]:
@@ -386,11 +362,12 @@ def load_documents(alias_map: dict) -> tuple[list[dict], list[dict]]:
             "source_url": meta.get("source_url"),
             "n_words": len(text.split()), "n_chunks": len(cs),
         })
-        for i, (head, body, start, end) in enumerate(cs):
+        for i, (head, body, start, end, path) in enumerate(cs):
             chunks.append({"chunk_id": f"{doc_id}#{i:03d}", "doc_id": doc_id, "ord": i,
                            "heading": head or None, "text": body,
                            "n_words": len(body.split()),
-                           "start_char": start, "end_char": end})
+                           "start_char": start, "end_char": end,
+                           "section_path": path or None})
     return docs, chunks
 
 
@@ -535,6 +512,12 @@ def main() -> None:
     _insert(cur, "entity_alias", aliases)
     con.commit()
 
+    # The BM25 index is half of retrieval, and nothing in the build was creating it — it
+    # existed only because tests/conftest.py made one. A clean clone that ran ingest and then
+    # asked a question got the dense half alone, silently.
+    from triage import retrieval
+    n_fts = retrieval.build_fts(con)
+
     print(f"DB -> {os.path.relpath(DB_PATH)}")
     print(f"  firms      {len(firms):>6}   ({sum(f['is_registrant'] for f in firms)} SEC registrants, "
           f"{sum(1 for f in firms if f['parent'])} with a stated parent)")
@@ -542,7 +525,7 @@ def main() -> None:
     print(f"  recalls    {len(recalls):>6}   ({sum(1 for r in recalls if r['firm_id'])} resolved)")
     print(f"  products   {len(products):>6}")
     print(f"  documents  {len(docs):>6}   ({sum(1 for d in docs if d['firm_id'])} tied to a firm)")
-    print(f"  chunks     {len(chunks):>6}")
+    print(f"  chunks     {len(chunks):>6}   ({n_fts} indexed for BM25)")
     print(f"  aliases    {len(aliases):>6}   ({sum(1 for f in firms if f['n_aliases'] > 1)} firms had >1 spelling)")
     print(f"  dose vocab {len(drugs.dose_tokens):>6}   (learned from dosage_form column)")
     con.close()

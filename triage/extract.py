@@ -97,10 +97,16 @@ class Cache:
         return self
 
     def save(self) -> None:
+        # Snapshot under the lock, then write. `json.dump` iterates the dict lazily, so
+        # writing it directly while worker threads are still calling `put` raises
+        # "dictionary changed size during iteration" — which the periodic flush introduced
+        # the moment saving stopped being a single end-of-run event.
+        with self._lock:
+            snapshot = dict(self.data)
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(self.data, f)
+            json.dump(snapshot, f)
         os.replace(tmp, self.path)          # atomic: a killed run never truncates the cache
 
     def get(self, key: str):
