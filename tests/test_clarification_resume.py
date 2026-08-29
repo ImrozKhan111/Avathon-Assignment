@@ -1,4 +1,9 @@
-"""Answering a clarification resumes the pipeline instead of re-running it.
+"""Answering a clarification, on the NON-suspended path.
+
+`tests/test_conversation.py` covers the graph that genuinely suspends and resumes. This
+covers the same rule applied inline, where the run was never paused — both share
+`conversation.reply_matches_option`, so they cannot disagree about whether a reply named the
+option it claims.
 
 The old path sent the reply back through as a fresh question: "the first one" had to be
 reframed into a whole question, re-planned and re-run — four model calls to apply one word,
@@ -10,7 +15,7 @@ guardrail before anything is resumed.
 """
 import pytest
 
-from cli import _reply_matches_option
+from triage.serve.conversation import reply_matches_option as _reply_matches_option
 from triage.core.linker import Resolution
 
 OPTIONS = [{"firm_id": "F1", "name": "Abbott Laboratories"},

@@ -39,3 +39,8 @@ data/corpus/
 # The assignment brief itself. Marked "Internal Use Only - Not for Distribution" on its own
 # cover page, so it must not be committed to a repository that gets shared with reviewers.
 Avathon_AI_Hiring_Challenge*.docx
+
+# LangGraph checkpoints — where a paused run is stored so a clarification asked by one
+# process can be answered by the next. Runtime state, derived from a conversation; never
+# committed, for the same reason sessions.db is not.
+data/checkpoints.sqlite*

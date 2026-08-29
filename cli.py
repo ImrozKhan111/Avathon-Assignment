@@ -47,6 +47,7 @@ from triage.serve.planner import Planner
 from triage.serve.sql_agent import SQLAgent
 from triage.serve.synthesizer import Synthesizer
 from triage.core.errors import AgentError, ClarificationNeeded
+from triage.serve.conversation import reply_matches_option
 from triage.serve.session import Session
 
 _retriever = None
@@ -122,14 +123,12 @@ def _build_executor(k: int, resolution):
     return make
 
 
-def _resume_clarification(session, gated):
+def _apply_clarification_answer(session, gated):
     """The user's choice, applied — or None if this turn is not an answer.
 
-    The saving is not the linker call, which is free. It is everything the OLD path made the
-    user pay for twice: their reply went back through the gate as a fresh question, so
-    "the first one" had to be reframed into a whole question again, re-planned, and re-run.
-    Here the choice becomes a resolved id directly, and the pipeline continues from the point
-    it stopped with the question we were always trying to answer.
+    The matching rule lives in `conversation.reply_matches_option`, which is also where the
+    graph enforces it: one definition, so the suspended path and this one cannot disagree
+    about whether a reply named the option it claims.
     """
     if session is None or not gated.answers_clarification:
         return None
@@ -140,38 +139,13 @@ def _resume_clarification(session, gated):
     i = gated.chosen_option - 1
     if not (0 <= i < len(options)):
         # The gate said this was an answer and then named an option that does not exist.
-        # Falling through to the linker re-asks the question, which is the right failure:
-        # picking one anyway would attribute the answer to a firm nobody chose.
+        # Falling through to the linker re-asks, which is the right failure: picking one
+        # anyway would attribute the answer to a firm nobody chose.
         return None
-    if not _reply_matches_option(gated.original, options, i):
+    if not reply_matches_option(gated.original, options, i):
         return None
     return linker.Resolution.chosen(turn.pending.get("surface", ""),
                                     options[i]["firm_id"], options[i]["name"])
-
-
-def _reply_matches_option(reply: str, options: list[dict], i: int) -> bool:
-    """Does the reply actually name the option the gate picked?
-
-    This exists because of a real wrong answer. Offered "1. Abbott Laboratories" and
-    "2. Abbott's Compounding Pharmacy", a user replying "Abbott Molecular" — a firm in
-    NEITHER — had it read as option 1, and would have been told Abbott Laboratories' recall
-    count as though they had asked for it. Silently answering about the wrong company is the
-    failure this whole system is arranged to prevent, and the prompt had just introduced it.
-
-    Positional replies are trusted, because there is nothing to check them against: "the
-    first one" shares no word with any option and is unambiguous anyway. A reply that names
-    something is checked — and only on the words that DISCRIMINATE, since "abbott" appears
-    in every option and so proves nothing about which was meant.
-    """
-    words = set(re.findall(r"[a-z0-9]+", (reply or "").lower()))
-    all_tokens = [set(re.findall(r"[a-z0-9]+", o["name"].lower())) for o in options]
-    if not all_tokens:
-        return False
-    shared = set.intersection(*all_tokens)
-    if not (words & set().union(*all_tokens)):
-        return True                       # positional: "the first one", "2"
-    distinctive = all_tokens[i] - shared
-    return bool(words & distinctive)
 
 
 def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
@@ -210,14 +184,14 @@ def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
 
         # ANSWERING OUR OWN QUESTION. When the previous turn asked the user to choose between
         # firms, this turn is usually the answer — and re-running the linker on "the first
-        # one" would resolve nothing and ask again, forever. The gate has already decided
-        # whether this is an answer and which option it is; the linker's own options carry
-        # the firm_id, so the choice is APPLIED here rather than re-derived.
+        # one" resolves nothing and asks again, forever. The choice is applied from the
+        # options the linker itself offered, which already carry the firm_id.
         #
-        # The gate still runs first, and that is the point of putting the decision there:
-        # "actually, never mind, show me shortages instead" must stay possible, and it only
-        # does while every reply passes through the guardrail before anything is resumed.
-        answered = _resume_clarification(session, gated)
+        # The gate runs BEFORE any of that, deliberately: "actually, never mind, show me
+        # shortages instead" must stay possible, and it only does while every reply passes
+        # the guardrail before anything is resumed. `conversation.py` holds the same rule as
+        # graph structure, for the path where the run is genuinely suspended.
+        answered = _apply_clarification_answer(session, gated)
         if answered is not None:
             resolution = answered
             trace["stage"].append({"node": "linker", "resumed": True,
