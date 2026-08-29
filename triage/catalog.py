@@ -19,6 +19,7 @@ refuses it instead of inventing a cross join. Answering that class of question r
 plans and a comparison, which is exactly the honest shape of the underlying data.
 """
 from __future__ import annotations
+import re
 
 # ---- schema: table -> {column: type} ------------------------------------------------------
 TABLES: dict[str, dict[str, str]] = {
@@ -137,7 +138,37 @@ METRICS: dict[str, dict] = {
                        "desc": "total words across source documents"},
     "chunk_count": {"grain": "chunks", "sql": "COUNT(*)",
                        "desc": "number of retrievable text chunks"},
+    # --- child counts measured AT THE FIRM grain -------------------------------------------
+    # Every metric above ranges over its own table, which cannot express "every firm, with
+    # its recall count, including the firms that have none" — starting FROM recalls can only
+    # ever produce firms that have one. These start FROM firms and reach out, so a firm with
+    # no recalls is still a row. That is a 1:many step, which is exactly what the fan-out
+    # check refuses in general; it is safe HERE because the measure counts a recalls column
+    # rather than rows, so the duplication the join creates is the thing being counted, and
+    # a firm with no match contributes a NULL that COUNT skips -- 0, not 1.
+    "firm_recall_count": {"grain": "firms", "sql": "COUNT(recalls.recall_number)",
+                       "extra_joins": [{"table": "recalls", "to_many": True,
+                                        "on": ["recalls.firm_id = firms.firm_id"]}],
+                       "desc": "recalls per firm INCLUDING firms with none (0); use only when the question asks for every/all firms or for firms with no recalls"},
+    "firm_shortage_count": {"grain": "firms", "sql": "COUNT(shortages.shortage_id)",
+                       "extra_joins": [{"table": "shortages", "to_many": True,
+                                        "on": ["shortages.firm_id = firms.firm_id"]}],
+                       "desc": "shortages per firm INCLUDING firms with none (0); use only when the question asks for every/all firms or for firms with no shortages"},
 }
+
+
+# Tables a metric's SQL actually reads, and whether it counts ROWS rather than a column.
+# Both are what make a 1:many join decidable instead of always-refused: an aggregate over
+# the fanned-out table's own columns survives the duplication, `COUNT(*)` does not.
+_TABLE_REF = re.compile(r"\b([a-z_]+)\.[a-z_]+", re.I)
+
+
+def metric_tables(name: str) -> set[str]:
+    return set(_TABLE_REF.findall(METRICS[name]["sql"]))
+
+
+def metric_counts_rows(name: str) -> bool:
+    return "count(*)" in METRICS[name]["sql"].lower().replace(" ", "")
 
 # ---- dimensions: safe grouping columns (name -> table.column or SQL expression) ------------
 DIMENSIONS: dict[str, str] = {

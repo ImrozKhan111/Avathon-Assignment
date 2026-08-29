@@ -61,4 +61,14 @@ CATALOG_INDEX_CASES = [
      "the firms grain itself"),
     ("How many name spellings were collapsed into firms?", {"alias_count"}, "firms",
      "worded entirely unlike the metric name"),
+
+    # ---------------------------------------------------------------- zeros must be reachable
+    # These are the only questions the firms-grain child counts exist for. They are also the
+    # ones most likely to be answered WRONG rather than refused: `recall_count by firm` looks
+    # like an answer to "every firm and its recall count" and silently omits the 1,001 firms
+    # that have none. The slice has to reach the metric that keeps them.
+    ("List every firm and how many recalls it has, including firms with none.",
+     {"firm_recall_count"}, "firms", "the zeros are the question"),
+    ("Which firms have no shortages at all?", {"firm_shortage_count"}, "firms",
+     "a question about absence is unanswerable from the shortages grain"),
 ]

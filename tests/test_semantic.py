@@ -106,3 +106,39 @@ def test_no_alternative_is_invented_when_the_catalogue_has_none():
         semantic.build_join_plan(
             QueryPlan(metrics=["product_count"], dimensions=["classification"], limit=5))
     assert ei.value.context["alternatives"] == []
+
+
+# ---------------------------------------------------------------- fan-out is decidable
+def test_fanout_is_allowed_when_the_metric_is_anchored_to_the_fanned_table():
+    """Refusing every 1:many join was a safe approximation, not the truth. Once the join has
+    fanned firms out to one row per recall, the rows ARE recall rows, so a metric counting a
+    recalls column counts each recall exactly once. That is what makes "every firm and its
+    recall count, including the zeros" expressible at all — starting FROM recalls can only
+    ever produce firms that have one."""
+    jp = semantic.build_join_plan(
+        QueryPlan(metrics=["firm_recall_count"], dimensions=["firm"], limit=10))
+    assert jp["grain"] == "firms"
+    assert jp["many_tables"] == ["recalls"]
+
+
+def test_a_row_count_across_the_same_join_is_still_refused():
+    """COUNT(*) over the fanned shape counts firm-recall PAIRS: 1,624 firms where there are
+    1,440. The allowance above is about the metric, never about the join."""
+    with pytest.raises(FanoutError):
+        semantic.build_join_plan(
+            QueryPlan(metrics=["firm_count"], dimensions=["status"], limit=10))
+
+
+def test_an_aggregate_over_the_grain_table_is_still_refused():
+    """SUM(firms.n_aliases) is multiplied by each firm's recall count. Reading a grain column
+    is the disqualifier, not the aggregate function."""
+    with pytest.raises(FanoutError):
+        semantic.build_join_plan(
+            QueryPlan(metrics=["alias_count"], dimensions=["classification"], limit=10))
+
+
+def test_one_unsafe_metric_disqualifies_the_whole_plan():
+    """Safety is a property of the PLAN — the join fans out once, for every metric in it."""
+    with pytest.raises(FanoutError):
+        semantic.build_join_plan(
+            QueryPlan(metrics=["firm_recall_count", "firm_count"], dimensions=["firm"], limit=10))

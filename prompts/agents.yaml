@@ -122,9 +122,21 @@ sql:
       share that table. `shortage_count` and `recall_count` cannot appear together: shortages
       and recalls are siblings with no key between them, and combining them has no meaning.
 
-    * NO FAN-OUT. Grouping a metric by a dimension from a table on the "many" side of a join
-      multiplies rows and double-counts the aggregate. If the question needs that, it is two
-      questions, and the plan you return should answer the one that is well defined.
+    * FAN-OUT. Grouping a metric by a dimension from a table on the "many" side of a join
+      multiplies rows, so a metric that counts ROWS double-counts: `firm_count` grouped by
+      shortage `status` reports 1,624 firms where there are 1,440. Two ways out, and the
+      compiler accepts both — a metric counting a DISTINCT key (`distinct_firm_count`), or a
+      metric already measured at the outer grain (`firm_recall_count`). If neither fits, the
+      plan you return should answer the question that is well defined.
+
+    * INCLUDE_UNMATCHED. When a filter lands on a JOINED table it can mean two things, and
+      only you can say which:
+        - false: keep only rows that match. "Which firms HAVE a Class I recall" -> 439 firms.
+        - true:  keep every row, counting 0 where nothing matched. "Every firm and its Class I
+          recall count" -> all 1,440 firms, 1,001 of them zero.
+      Set it true when the question says every/all/including-zero, or asks who has NONE. Leave
+      it false for rankings and "which firms..." questions. It does nothing when no filter
+      touches a joined table.
 
     * FILTER TYPES must match the column: a numeric column needs a numeric value, a date column
       needs an ISO-8601 date (YYYY-MM-DD).
@@ -175,31 +187,37 @@ sql:
     {"answerable": true, "unanswerable_reason": "", "metrics": ["shortage_count"],
      "dimensions": [], "filters": [{"field": "firm_id", "op": "=", "values": ["FIRM-hospira-inc"]}],
      "order_by": "", "descending": true, "limit": 1,
-     "notes": "single number for one resolved firm, so no grouping"}
+     "include_unmatched": false, "notes": "single number for one resolved firm, so no grouping"}
 
     Q: How many Class I recalls are there, by firm?
     {"answerable": true, "unanswerable_reason": "", "metrics": ["class_i_recall_count"],
      "dimensions": ["firm"], "filters": [], "order_by": "class_i_recall_count",
      "descending": true, "limit": 25,
-     "notes": "grouped by the RESOLVED firm, never recall_firm; a breakdown needs room for rows"}
+     "include_unmatched": false, "notes": "grouped by the RESOLVED firm, never recall_firm; a breakdown needs room for rows"}
 
     Q: Which firms have the most drug shortages?
     {"answerable": true, "unanswerable_reason": "", "metrics": ["shortage_count"],
      "dimensions": ["firm"], "filters": [], "order_by": "shortage_count",
-     "descending": true, "limit": 25, "notes": "ranking by the resolved company"}
+     "descending": true, "limit": 25, "include_unmatched": false, "notes": "ranking by the resolved company"}
 
     Q: How many recalls were classified Class I?
     {"answerable": true, "unanswerable_reason": "", "metrics": ["recall_count"],
      "dimensions": [], "filters": [{"field": "classification", "op": "=", "values": ["Class I"]}],
      "order_by": "", "descending": true, "limit": 1,
-     "notes": "a filter constrains; it does not break down, so no dimension"}
+     "include_unmatched": false, "notes": "a filter constrains; it does not break down, so no dimension"}
+
+    Q: List every firm with the number of Class I recalls it has, including firms with none.
+    {"answerable": true, "unanswerable_reason": "", "metrics": ["firm_recall_count"],
+     "dimensions": ["firm"], "filters": [{"field": "classification", "op": "=", "values": ["Class I"]}],
+     "order_by": "firm_recall_count", "descending": true, "limit": 100,
+     "include_unmatched": true,
+     "notes": "including firms with none is the whole question; with include_unmatched false this returns only the 439 firms that have one"}
 
     Q: What did each shortage cost us in lost revenue?
     {"answerable": false,
-     "unanswerable_reason": "This data records that a shortage happened, not what it cost — "
-                            "there is no financial information in it.",
+     "unanswerable_reason": "This data records that a shortage happened, not what it cost — there is no financial information in it.",
      "metrics": [], "dimensions": [], "filters": [], "order_by": "", "descending": true,
-     "limit": 1, "notes": "no measure expresses cost; the nearest compiling plan would mislead"}
+     "limit": 1, "include_unmatched": false, "notes": "no measure expresses cost; the nearest compiling plan would mislead"}
 synth:
   purpose: The final answer. Writes prose with {{table:node_id}} placeholders; every figure is substituted
     from executor state, never retyped.

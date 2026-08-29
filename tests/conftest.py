@@ -159,9 +159,16 @@ def dag_response(nodes, notes="") -> dict:
 
 
 def wire_plan(metrics, dimensions=(), filters=(), order_by="", descending=True,
-              limit=100, notes="", answerable=True, unanswerable_reason="") -> dict:
-    """A schema-shaped WireQueryPlan response. `filters` is (field, op, [values])."""
+              limit=100, notes="", answerable=True, unanswerable_reason="",
+              include_unmatched=False) -> dict:
+    """A schema-shaped WireQueryPlan response. `filters` is (field, op, [values]).
+
+    Every wire field is required — no pydantic defaults — because the sampler is constrained
+    to emit the whole object, and a field with a default is one the model can silently omit.
+    So this helper has to grow whenever the schema does, which is the intended friction.
+    """
     return {"answerable": answerable, "unanswerable_reason": unanswerable_reason,
             "metrics": list(metrics), "dimensions": list(dimensions),
             "filters": [{"field": f, "op": o, "values": list(v)} for f, o, v in filters],
-            "order_by": order_by, "descending": descending, "limit": limit, "notes": notes}
+            "order_by": order_by, "descending": descending, "limit": limit,
+            "include_unmatched": include_unmatched, "notes": notes}

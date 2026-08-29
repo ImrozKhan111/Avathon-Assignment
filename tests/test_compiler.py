@@ -112,3 +112,66 @@ def test_a_filter_on_a_joined_table_still_excludes_null_rows():
     assert "LEFT JOIN" in sql
     total = sum(r[-1] for r in con.execute(sql, params).fetchall())
     assert 0 < total < 20, "a firm filter must narrow, not return every document"
+
+
+# ---------------------------------------------------------------- unmatched rows
+def _unlimited(sql):
+    return sql.rsplit("LIMIT", 1)[0]
+
+
+def test_include_unmatched_moves_a_joined_filter_into_the_on_clause():
+    """The same filter means two questions. In WHERE it drops firms with no Class I recall
+    ("which firms HAVE one"); in ON it keeps them at zero ("every firm and its count"). One
+    keyword, 1,001 rows of difference, and nothing in the plan distinguishes them otherwise —
+    which is why it is a field rather than an inference."""
+    base = dict(metrics=["firm_recall_count"], dimensions=["firm"],
+                filters=[{"field": "classification", "op": "=", "value": "Class I"}], limit=1000)
+    kept, _, _ = compiler.compile(QueryPlan(**base, include_unmatched=True))
+    dropped, _, _ = compiler.compile(QueryPlan(**base, include_unmatched=False))
+    assert "ON recalls.firm_id = firms.firm_id AND recalls.classification = ?" in kept
+    assert "WHERE" not in kept
+    assert "WHERE recalls.classification = ?" in dropped
+
+
+def test_include_unmatched_actually_returns_the_zero_rows():
+    con = db.connect()
+    base = dict(metrics=["firm_recall_count"], dimensions=["firm"],
+                filters=[{"field": "classification", "op": "=", "value": "Class I"}], limit=1000)
+
+    def rows(flag):
+        sql, params, _ = compiler.compile(QueryPlan(**base, include_unmatched=flag))
+        return con.execute(_unlimited(sql), params).fetchall()
+
+    firms = con.execute("SELECT COUNT(*) FROM firms").fetchone()[0]
+    assert len(rows(True)) == firms
+    assert len(rows(False)) < firms
+    assert any(r[-1] == 0 for r in rows(True)), "a firm with no Class I recall must appear as 0"
+    assert all(r[-1] > 0 for r in rows(False))
+
+
+def test_the_fanned_out_count_is_arithmetically_exact():
+    """The whole risk of allowing 1:many is a number that is quietly too big. Sum it."""
+    con = db.connect()
+    sql, params, _ = compiler.compile(
+        QueryPlan(metrics=["firm_recall_count"], dimensions=["firm"],
+                  include_unmatched=True, limit=1000))
+    got = sum(r[-1] for r in con.execute(_unlimited(sql), params))
+    truth = con.execute("SELECT COUNT(*) FROM recalls WHERE firm_id IS NOT NULL").fetchone()[0]
+    assert got == truth
+
+
+def test_on_clause_parameters_bind_before_where_parameters():
+    """ON is emitted before WHERE and SQLite binds positionally, so params are collected in
+    emission order, not plan order. Get this wrong and the values land in the wrong columns —
+    still valid SQL, still a plausible answer."""
+    con = db.connect()
+    plan = QueryPlan(
+        metrics=["firm_recall_count"], dimensions=["firm"],
+        filters=[{"field": "classification", "op": "=", "value": "Class I"},
+                 {"field": "is_registrant", "op": "=", "value": 1}],
+        include_unmatched=True, limit=1000)
+    sql, params, _ = compiler.compile(plan)
+    assert params == ["Class I", 1], "the ON-clause value must be bound first"
+    rows = con.execute(_unlimited(sql), params).fetchall()
+    registrants = con.execute("SELECT COUNT(*) FROM firms WHERE is_registrant = 1").fetchone()[0]
+    assert len(rows) == registrants

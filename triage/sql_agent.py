@@ -86,6 +86,10 @@ class WireQueryPlan(BaseModel):
     order_by: OrderBy
     descending: bool
     limit: int
+    # True keeps rows with no match on a joined table -- "every firm including those with
+    # zero recalls" rather than "firms that have one". Only meaningful when a filter lands
+    # on a joined table; inert otherwise.
+    include_unmatched: bool
     notes: str
 
     @model_validator(mode="after")
@@ -108,6 +112,7 @@ class WireQueryPlan(BaseModel):
             filters=filters,
             order_by=self.order_by.value or None,
             descending=self.descending,
+            include_unmatched=self.include_unmatched,
             limit=max(1, min(int(self.limit), 1000)),
         )
 

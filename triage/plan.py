@@ -51,6 +51,12 @@ class QueryPlan(BaseModel):
     filters: list[Filter] = Field(default_factory=list)
     order_by: str | None = None                          # a metric or dimension name
     descending: bool = True
+    # Where a filter on a JOINED table is applied. False puts it in WHERE, which drops any
+    # row that has no matching child — "firms with a Class I recall". True puts it in the
+    # JOIN's ON clause, which keeps them — "every firm, and how many Class I recalls it has,
+    # including the zeros". Same filter, different question; nothing else distinguishes them,
+    # so it has to be asked for rather than guessed.
+    include_unmatched: bool = False
     limit: int = Field(default=100, ge=1, le=1000)
 
     @field_validator("dimensions")

@@ -37,32 +37,53 @@ def compile(plan, rbac_denied_tables: set[str] | None = None) -> tuple[str, list
     for m in plan.metric_strs():
         select_parts.append(f"{catalog.METRICS[m]['sql']} AS {m}")
 
-    # FROM + JOINs (BFS order → each join references an already-present table).
-    #
-    # LEFT, not INNER, and this is not a preference. The fan-out check has already refused
-    # every 1:many step, so each surviving join is many→one FROM the grain: a LEFT JOIN
-    # therefore preserves exactly the grain rows, one apiece, and COUNT(*) stays correct.
-    # The two forms then differ in one case only — a NULL or orphaned FK — where INNER drops
-    # the row and LEFT keeps it. INNER was silently wrong there: `document_count` by firm
-    # returned 6 of 20 documents, because 14 warning letters have no registrant, and the
-    # only visible symptom was a smaller number. Filters are unaffected: `WHERE firms.name
-    # = ?` rejects NULL regardless, so asking for a firm still excludes the unattributed.
-    from_sql = f"FROM {grain}"
-    for s in jp["steps"]:
-        from_sql += f"\n  LEFT JOIN {s['table']} ON {s['on']}"
-
-    # WHERE (parameterised)
-    where_parts, params = [], []
-    for f in plan.filters:
+    # Every filter becomes a fragment plus its bound values; WHERE it lands is decided below.
+    def _fragment(f) -> tuple[str, list]:
         col = catalog.FILTERS[f.field]
         if f.op in ("in", "not_in"):
-            vals = f.value if isinstance(f.value, (list, tuple)) else [f.value]
+            vals = list(f.value) if isinstance(f.value, (list, tuple)) else [f.value]
             ph = ", ".join("?" for _ in vals)
-            where_parts.append(f"{col} {'IN' if f.op == 'in' else 'NOT IN'} ({ph})")
-            params.extend(vals)
+            return f"{col} {'IN' if f.op == 'in' else 'NOT IN'} ({ph})", vals
+        return f"{col} {_OP_SQL[f.op]} ?", [f.value]
+
+    # A filter on a JOINED table means two different questions, and only the plan can say
+    # which. In WHERE it drops every row with no match — "firms that HAVE a Class I recall".
+    # In the join's ON clause it keeps them — "every firm, and how many Class I recalls it
+    # has, including the zeros". The SQL differs by one keyword and the answers differ by
+    # 1,375 rows, so `include_unmatched` is asked for rather than inferred.
+    joined_tables = {s["table"] for s in jp["steps"]}
+    on_extra: dict[str, list[tuple[str, list]]] = {}
+    where_parts, where_params = [], []
+    for f in plan.filters:
+        frag, vals = _fragment(f)
+        table = catalog.FILTERS[f.field].split(".")[0]
+        if plan.include_unmatched and table in joined_tables:
+            on_extra.setdefault(table, []).append((frag, vals))
         else:
-            where_parts.append(f"{col} {_OP_SQL[f.op]} ?")
-            params.append(f.value)
+            where_parts.append(frag)
+            where_params.extend(vals)
+
+    # FROM + JOINs (BFS order → each join references an already-present table).
+    #
+    # LEFT, not INNER, and this is not a preference. Every many→one step preserves exactly
+    # the grain rows, one apiece, so COUNT(*) stays correct; the two forms then differ in
+    # one case only — a NULL or orphaned FK — where INNER drops the row and LEFT keeps it.
+    # INNER was silently wrong there: `document_count` by firm returned 6 of 20 documents,
+    # because 14 warning letters have no registrant, and a smaller number was the only
+    # symptom. A 1:many step reaches here only when `_survives_fanout` proved the metrics
+    # are anchored to the fanned table, where LEFT is what makes the zeros appear at all.
+    #
+    # Parameters are collected in EMISSION order, not plan order: ON clauses are bound
+    # before WHERE, and SQLite binds positionally.
+    from_sql, params = f"FROM {grain}", []
+    for st in jp["steps"]:
+        conds = [st["on"]]
+        for frag, vals in on_extra.get(st["table"], []):
+            conds.append(frag)
+            params.extend(vals)
+        from_sql += f"\n  LEFT JOIN {st['table']} ON " + " AND ".join(conds)
+    params.extend(where_params)
+
     where_sql = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
 
     group_sql = ("GROUP BY " + ", ".join(group_cols)) if group_cols else ""
@@ -77,6 +98,8 @@ def compile(plan, rbac_denied_tables: set[str] | None = None) -> tuple[str, list
         "SELECT " + ", ".join(select_parts), from_sql, where_sql, group_sql, order_sql,
         f"LIMIT {plan.limit}"] if p)
 
-    meta = {"grain": grain, "joins": [s["table"] for s in jp["steps"]],
+    meta = {"grain": grain, "joins": [st["table"] for st in jp["steps"]],
+            "fanned_out": jp.get("many_tables", []),
+            "include_unmatched": bool(plan.include_unmatched),
             "dimensions": list(plan.dimensions), "metrics": plan.metric_strs()}
     return sql, params, meta

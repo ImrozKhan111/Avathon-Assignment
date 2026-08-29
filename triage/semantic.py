@@ -82,6 +82,34 @@ def _distinct_alternative(grain: str, many_tables: list[str]) -> list[str]:
     return sorted(set(alts))
 
 
+def _survives_fanout(plan, many_tables: list[str]) -> bool:
+    """Whether every metric still means what it says once the join has duplicated rows.
+
+    Fan-out is not universally wrong — it is wrong for aggregates anchored to the grain. Once
+    the join has fanned firms out to one row per recall, the rows ARE recall rows, so
+    `COUNT(recalls.recall_number)` counts recalls exactly once each and a firm with no recall
+    contributes a NULL that COUNT skips: 0, not 1. `COUNT(*)` over the same shape counts
+    firm-recall pairs and reports 1,624 firms where there are 1,440.
+
+    So the test is mechanical: no metric may count ROWS, and every table a metric reads must
+    be one of the fanned-out tables. An aggregate touching the grain's own columns (SUM of
+    `firms.n_aliases`) is multiplied by the row count and is refused.
+
+    Refusing outright was the safe approximation. It also made "every firm and its recall
+    count, including the zeros" inexpressible — a question the data answers fine.
+    """
+    if not many_tables:
+        return True
+    many = set(many_tables)
+    for m in plan.metric_strs():
+        if catalog.metric_counts_rows(m):
+            return False
+        tables = catalog.metric_tables(m)
+        if not tables or not tables <= many:
+            return False
+    return True
+
+
 def build_join_plan(plan) -> dict:
     """Resolve the FROM grain + the JOIN steps needed to reach every dimension/filter/metric
     table. Runs checks 1 and 2. Returns {grain, steps:[{table,on,to_many}], fanout:[...]}.
@@ -147,8 +175,10 @@ def build_join_plan(plan) -> dict:
         if to_many:
             fanout.append(f"{t} (1:many via {edge['on']})")
 
-    if fanout:
-        # A grain aggregate over any 1:many join multiplies rows → wrong total. Never return
+    many_tables = [s_["table"] for s_ in steps if s_["to_many"]]
+
+    if fanout and not _survives_fanout(plan, many_tables):
+        # A grain aggregate over a 1:many join multiplies rows → wrong total. Never return
         # the number; `firm_count` by shortage status would report 1,624 firms where there
         # are 1,440, with Hospira counted 195 times. That is the dangerous kind of wrong —
         # right order of magnitude, no error, invisible in review.
@@ -157,7 +187,6 @@ def build_join_plan(plan) -> dict:
         # that does, at the child grain with a DISTINCT key, and saying "no" while a correct
         # plan sits one name away is its own failure. Naming it makes the repair loop useful:
         # a rejected plan goes back with the fix attached, not just the diagnosis.
-        many_tables = [s_["table"] for s_ in steps if s_["to_many"]]
         alts = _distinct_alternative(grain, many_tables)
         hint = (f"; use {' or '.join(alts)} instead, which counts distinct {grain} "
                 f"from the {many_tables[0]} grain and is immune to the fan-out") if alts else ""
@@ -166,7 +195,7 @@ def build_join_plan(plan) -> dict:
             f"{', '.join(fanout)}{hint}",
             grain=grain, joins=fanout, alternatives=alts)
 
-    return {"grain": grain, "steps": steps, "fanout": fanout}
+    return {"grain": grain, "steps": steps, "fanout": fanout, "many_tables": many_tables}
 
 
 # ---- check 3: filter-type compatibility ---------------------------------------------------
