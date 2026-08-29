@@ -34,6 +34,47 @@ class TransientError(AgentError):
     code = "E_TRANSIENT"
 
 
+class Cancelled(AgentError):
+    """The user withdrew rather than answering a question we put to them.
+
+    Terminal, but not a refusal: "never mind" is a perfectly reasonable thing to say to a
+    clarification, and reporting it as out-of-scope tells someone their input was wrong when
+    it was exactly right. The distinction matters because the two produce different next
+    moves — one invites rephrasing, the other invites a new question."""
+    terminal = True
+    code = "E_CANCELLED"
+
+
+class ClarificationNeeded(AgentError):
+    """Stop and ask the user. Not a failure — the system worked out that it cannot proceed
+    honestly, which is the correct outcome when a mention matches five firms equally well.
+
+    Neither retryable nor terminal: re-running the same question changes nothing, but the
+    NEXT question (the user's answer) can succeed. `context` carries `question` and
+    `options` so a caller can render a choice rather than a paragraph."""
+    code = "E_CLARIFY"
+
+
+class CapabilityGap(AgentError):
+    """In scope, understood, and still unanswerable — the catalogue has no measure for it.
+
+    Distinct from `OutOfScope`, which the gate raises before any work: that means "this data
+    is not about that". This means "this data is about that, and the governed measures
+    cannot express it", a judgement only reachable after seeing the column definitions.
+    Telling a user their question was off-topic when it was merely unsupported is a lie
+    about the system's own limits."""
+    terminal = True
+    code = "E_NO_CAPABILITY"
+
+
+class PlanningError(AgentError):
+    """Layer 1 — the question could not be turned into a runnable DAG (a cycle, a dangling
+    edge, an empty plan). Worth replanning: these are usually a slip in the graph rather
+    than a misunderstanding of the question."""
+    replan = True
+    code = "E_PLAN_DAG"
+
+
 class MalformedPlanError(AgentError):
     """Layer 2 — schema-invalid output. Retry with the validation error fed back as a repair."""
     retryable = True

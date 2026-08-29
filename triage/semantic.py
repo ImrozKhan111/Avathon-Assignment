@@ -12,6 +12,7 @@ wrong numbers come from.
 Also builds the join plan the compiler renders, since reachability and fan-out both need it.
 """
 from __future__ import annotations
+import re
 from collections import deque
 
 from . import catalog
@@ -19,6 +20,18 @@ from .errors import NoJoinPathError, FanoutError, FilterTypeError, SemanticError
 
 
 def _table_of(table_col: str) -> str:
+    """The table a catalogue entry resolves to.
+
+    Most entries are plain `table.column`, but a dimension may be an expression
+    (`substr(shortages.initial_posting_date, 1, 4)`) so that a derived grouping like
+    posting_year needs no extra column in the schema. Splitting naively on the first dot
+    would yield "substr(shortages" and make the table unreachable, so pull the first
+    qualified reference out of the expression instead."""
+    if "(" in table_col:
+        m = re.search(r"\b([a-z_]+)\.[a-z_]+", table_col)
+        if not m:
+            raise SemanticError(f"cannot determine table for expression {table_col!r}")
+        return m.group(1)
     return table_col.split(".", 1)[0]
 
 

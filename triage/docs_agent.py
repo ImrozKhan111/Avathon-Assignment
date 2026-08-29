@@ -1,0 +1,104 @@
+"""The document executor — hybrid retrieval, scoped by whatever ran before it.
+
+Thin on purpose. The retrieval itself (BM25 + LSA, fused by RRF) already exists and is
+deterministic; what this adds is the one thing a DAG node needs that a bare search does not:
+the ability to be scoped by an upstream node's RESULT.
+
+That is the whole point of the dependency edge. "Which firms have the most shortages and
+what do their contracts say about termination" is two nodes, and the second one is
+meaningless until the first has named the firms. Run it unscoped and it returns termination
+clauses from the whole corpus — a confident, well-cited answer about the wrong companies.
+`registrants` is how the executor passes those names down.
+"""
+from __future__ import annotations
+import re
+
+
+def _tokens(s: str) -> set[str]:
+    """Loose match keys. Registrants are written as EDGAR filed them ("Pfizer Inc.") and
+    firm names as FDA published them ("Pfizer Inc"), so exact equality finds nothing."""
+    return {t for t in re.split(r"[^a-z0-9]+", (s or "").lower()) if len(t) > 2}
+
+
+_LEGAL = {"inc", "llc", "ltd", "corp", "corporation", "company", "plc", "gmbh", "sa",
+          "co", "holdings", "group", "pharmaceuticals", "pharmaceutical", "pharma",
+          "laboratories", "labs", "usa", "limited"}
+
+
+def _identifying(s: str) -> set[str]:
+    """Drop the boilerplate every drug company shares, or "Pharmaceuticals" alone would
+    match every registrant in the corpus."""
+    return _tokens(s) - _LEGAL
+
+
+class DocsAgent:
+    """`retriever` is a built `retrieval.Retriever`. It is shared and its connection is not
+    thread-safe, so the executor holds a lock around `search`; building one per thread would
+    rebuild the LSA index each time."""
+
+    def __init__(self, retriever, k: int = 5, con=None):
+        self.retriever = retriever
+        self.k = k
+        # When a connection is given, scoping uses EXTRACTED MENTIONS rather than the
+        # document's filer. That is the difference between reaching Baxter's 91 passages and
+        # reaching none of them: Baxter filed no document, so filer-scoping could never see
+        # it — and failed silently, returning other companies' clauses.
+        self.con = con
+
+    def run(self, question: str, registrants: list[str] | None = None,
+            firm_ids: list[str] | None = None, k: int | None = None) -> dict:
+        k = k or self.k
+
+        # Mention-level scoping first, when the upstream node resolved actual ids.
+        if firm_ids and self.con is not None:
+            from .entities.mentions import chunks_mentioning
+            allowed = chunks_mentioning(self.con, firm_ids)
+            trace = {"query": question, "scoped_by": "mentions", "firm_ids": list(firm_ids),
+                     "eligible_chunks": len(allowed)}
+            if not allowed:
+                # No passage names these firms. An unscoped fallback would answer about
+                # other companies without saying so.
+                trace.update({"hits": 0, "chunk_ids": [], "scope_matched": False})
+                return {"kind": "docs", "citations": [], "trace": trace}
+            hits = [h for h in self.retriever.search(question, k=k * 8)
+                    if h["chunk_id"] in allowed][:k]
+            trace.update({"hits": len(hits), "scope_matched": bool(hits),
+                          "chunk_ids": [h["chunk_id"] for h in hits]})
+            return {"kind": "docs", "citations": hits, "trace": trace}
+
+        asked_to_scope = bool(registrants)
+        scope = [r for r in (registrants or []) if _identifying(r)]
+        trace: dict = {"query": question, "scoped_to": scope}
+
+        if asked_to_scope and not scope:
+            # An upstream node handed down firms, but every one of them reduced to legal
+            # boilerplate. Dropping the scope here would silently turn a scoped search into
+            # a corpus-wide one — the exact wrong-companies failure the edge exists to
+            # prevent, arrived at by a different route. An empty result is the honest answer.
+            trace.update({"hits": 0, "chunk_ids": [], "scope_matched": False,
+                          "scope_unusable": list(registrants)})
+            return {"kind": "docs", "citations": [], "trace": trace}
+
+        # Name the firms in the query text too. Scoping alone only filters what BM25 and the
+        # dense side already surfaced; naming them changes what gets surfaced at all.
+        query = f"{question} {' '.join(scope)}".strip() if scope else question
+        # Over-fetch when scoping, because the filter below discards from the top.
+        hits = self.retriever.search(query, k=k * 6 if scope else k)
+
+        if scope:
+            wanted = set()
+            for r in scope:
+                wanted |= _identifying(r)
+            kept = [h for h in hits if _identifying(h.get("registrant") or "") & wanted]
+            trace["hits_before_scope"] = len(hits)
+            # A scope that matches nothing means the upstream firms have no documents in the
+            # corpus. Returning the unscoped hits would answer about other companies without
+            # saying so, which is the exact failure the edge exists to prevent.
+            hits = kept[:k]
+            trace["scope_matched"] = bool(kept)
+        else:
+            hits = hits[:k]
+
+        trace["hits"] = len(hits)
+        trace["chunk_ids"] = [h["chunk_id"] for h in hits]
+        return {"kind": "docs", "citations": hits, "trace": trace}

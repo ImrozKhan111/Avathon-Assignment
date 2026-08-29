@@ -1,63 +1,302 @@
-# Supplier Triage
+# Supply Q&A
 
-A multi-agent system that decides whether a late shipment is a **blip or a disruption** —
-and what the contract entitles you to do about it. Built for the Avathon AI Intelligence
-Challenge (S1 Supply Chain · Track A Agentic).
+A question-answering system over **real** pharmaceutical supply-chain data — FDA drug
+shortages and recalls on the structured side, SEC supply agreements and risk disclosures on
+the unstructured side — where the interesting questions need both.
 
-The interesting decisions live at the seam between two kinds of source:
+Everything here is real. There is no synthetic generator: the structured tables come from
+openFDA, the documents from SEC EDGAR, and both are committed as a dated snapshot so the
+build is reproducible from a clean clone without touching the network.
 
-| Question a planner asks | Sources needed |
+## Why both halves are needed
+
+| Question | Sources |
 |---|---|
-| "Which suppliers missed their on-time threshold last quarter?" | structured only (SQLite) |
-| "What's our remedy if Kraylon is 10 days late on API-114?" | contract prose only (retrieval) |
-| "Should we dual-source Kraylon?" | both, reasoned across |
+| "Which firms have the most drug shortages?" | structured only (SQLite) |
+| "What's the remedy if a supplier delivers late?" | contract prose only (retrieval) |
+| "How many shortages does Hospira have, and what does its contract say about termination for breach?" | both, in one answer |
 
-You cannot know at build time which arrives or how many sources it needs — that runtime
-routing is the whole justification for an agent system.
+You cannot know at build time which a question needs. That runtime routing is the whole
+justification for the architecture, and it lives in plain, readable rules in
+`triage/planner_rules.py:route` rather than inside a prompt.
 
-## Design spine (what makes this reviewable, not just runnable)
+## The data
+
+**Structured** — openFDA, public domain, no API key.
+
+| Table | Rows | Source |
+|---|---|---|
+| `shortages` | 1,624 | `drug/shortages.json` |
+| `recalls` | 17,897 | `drug/enforcement.json` |
+| `firms` | 1,466 | resolved from the above |
+| `products` | — | `drug/ndc.json`, per firm |
+
+**Unstructured** — 20 documents, 1,240 retrievable chunks.
+
+| Corpus | Docs | Typical size | Source |
+|---|---|---|---|
+| `corpus/contracts/` | 14 | 1.5k–20k words | EDGAR `EX-10` supply agreements |
+| `corpus/filings/` | 6 | 1.2k–26k words | 10-K Item 1A supply-risk extracts |
+| `corpus/warning_letters/` | 0 | 1.5k–2.5k words | FDA CGMP letters — **see caveat below** |
+
+The filings corpus is deliberately restricted to firms that also appear in `shortages`
+(Pfizer, Teva, Viatris, Amneal, Endo, ICU Medical). Without that overlap, "cross-source"
+questions would be two unrelated lookups rather than one joined answer.
+
+## Quick start
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+python -m data.ingest        # snapshot -> SQLite. Offline, ~5s, no API key.
+pytest -q                    # 214 tests, offline, ~3s, no API key
+
+echo 'ANTHROPIC_API_KEY=sk-ant-...' > .env      # answering questions needs a key
+
+python ui.py                 # a multi-turn web UI on :8000, stdlib only
+python cli.py "which firms have the most drug shortages"
+python cli.py "what is the remedy if a supplier delivers late"
+python cli.py "how many shortages does Hospira have and what does its contract say about termination for breach"
+```
+
+Re-fetching the source data is a separate, rarely-run step:
+
+```bash
+python -m data.fetch_fda                        # openFDA -> data/sources/*.json.gz
+export SEC_CONTACT_EMAIL='you@example.com'      # SEC requires a declared contact
+python -m data.fetch_docs contracts filings     # EDGAR  -> data/corpus/
+```
+
+## Testing and evals
+
+Two separate things, deliberately not merged.
+
+**`pytest -q`** — 214 tests, offline, no key, ~3s. It pins the *contract* around each model
+call: that a refusal maps to the right exception, that a provider outage is never reported as
+a refusal, that a hallucinated metric cannot be constructed, that a failed node's dependents
+are skipped rather than run unscoped. A fake client is injected, so this runs on a plane.
+
+**`python -m eval.run_all`** — scores what the models actually *decide*. Non-deterministic,
+costs money, and allowed to score 94% rather than pass or fail. Conflating the two gives you
+a suite you cannot run offline and an eval you are tempted to weaken until it is green.
+
+```bash
+python -m eval.run_all --free     # entity linker + retrieval: deterministic, free, CI-able
+python -m eval.run_all            # all six suites
+TRIAGE_MODEL=claude-opus-5 python -m eval.run_all    # pin every node to one model
+```
+
+| suite | what it measures | needs a key |
+|---|---|---|
+| `run_entities` | surface → firm id; when to stop guessing and ask (`--sweep` re-measures the threshold) | no |
+| `run_docs` | recall@k across both retrieval shapes, and that scoping actually scopes | no |
+| `run_gate` | guardrails, scope, and multi-turn reframing across 12 conversations | yes |
+| `run_planner` | DAG shape — node kinds, counts, and above all **edges** | yes |
+| `run_sql` | plan correctness, refusal when the catalogue can't answer, repair rounds | yes |
+| `run_synth` | that no figure in the answer passed through a model | yes |
+| `run_e2e` | the handoffs — where a five-agent pipeline actually breaks | yes |
+
+Models are chosen per node from these numbers rather than by taste: the planner, SQL agent
+and synthesiser score 100% on Haiku 4.5, because each is a constrained extraction into a
+closed schema with validation behind it. The gate is not — it makes an open-ended scope
+judgement with nothing downstream to catch a wrong call — so it runs on a stronger model.
+See `NODE_MODELS` in `triage/llm.py`.
+
+## Scaling
+
+Two components were O(everything) and would have died quietly rather than loudly. Both are
+now bounded, and both have a free deterministic eval so the fix cannot silently regress.
+
+**The catalogue does not fit in a prompt forever.** At 19 metrics it serialises to ~1.3k
+cached tokens and stuffing is correct — retrieval over 19 items adds a hop whose failure
+mode is unrecoverable. That stops being true quickly:
+
+| scale | entries | prompt |
+|---|---|---|
+| this repo | 69 | 5 KB · ~1.3k tokens |
+| a warehouse mart | 570 | 41 KB · ~10k tokens |
+| 100 tables / 1,000 columns | 1,700 | 124 KB · ~31k tokens |
+| enterprise semantic layer | 6,700 | 488 KB · ~122k tokens |
+
+Above `STUFF_BELOW_ENTRIES`, `triage/catalog_index.py` selects a slice instead — and the
+shape matters more than the ranking. Top-k over metrics returns a set that may not be a
+**query**: a plan is a connected subgraph, so a metric fixes the grain and every dimension
+and filter must be reachable from it across FK edges. Selection is retrieve → take the grain
+→ close over the schema graph → pin `firm_id` (the entity handoff is a filter on it, so a
+slice without it makes correct plans inexpressible). Today: 43% of the full prompt at **100%
+recall**, measured by `eval/run_catalog_index.py --sweep`.
+
+This is safe only because everything downstream still validates. A slice missing the needed
+metric produces a *refusal*, never a wrong number — the degradation is visible instead of
+silent, which is the whole reason the trade is acceptable.
+
+**The entity linker was a full scan.** Every mention scored against every firm:
+
+| entities | full scan | with blocking |
+|---|---|---|
+| 1,440 | 0.02 s | 0.002 s |
+| 500,000 | 6.7 s | 0.002 s |
+| 5,000,000 | 67 s | 0.002 s |
+
+Candidates are now generated before they are scored, from three inverted indexes — because
+the block must be a *superset* of everything that could match, and the three ways a match
+happens are structurally different: exact and prefix matches share whole tokens, typos share
+character trigrams but not tokens, and an initialism ("GSK" for "glaxo smith kline") shares
+neither. 59 candidates scored instead of 1,440, verdicts unchanged (`run_entities` still
+29/29), and the work is bounded by `MAX_CANDIDATES_SCORED` rather than by corpus size.
+
+## Extending it
+
+Each of these is a one-file change, because the boundaries were drawn to make it one:
+
+- **A new metric or dimension** — add it to `catalog.py`. It becomes reachable from natural
+  language, retrievable by the catalogue index, and enforceable by the compiler on the next
+  call. There is no second list, and no prompt to update.
+- **A new executor** (a warehouse, an API, a vector store) — add a `kind` to `PlanNode` and
+  a branch in `Executor._run_node`. The planner is told about executors in prose and knows
+  nothing about their internals, so it is one paragraph and one case.
+- **A new entity type** (drug, NDC, site) — the linker's staged cascade is generic over
+  tokens; what changes is the corpus it indexes. Identifiers are matched by FORMAT and never
+  fuzzed, which is why they are a different strategy rather than a tuned threshold.
+- **A different model per node** — `NODE_MODELS` in `triage/llm.py`, or `TRIAGE_MODEL_<NODE>`
+  in the environment. The evals are what tell you whether it holds.
+- **A real embedder** — `Retriever(embed_fn=...)` for documents; `catalog_index.rank` is the
+  equivalent seam for the semantic layer. Both are offline by default so plan generation
+  carries no second network dependency.
+
+## Design spine
 
 - **Compiled query plans, not LLM-authored SQL.** The model fills a *typed* `QueryPlan`
   referencing only governed metric names; a deterministic compiler emits the SQL. A
   hallucinated column is structurally impossible (`Enum` closed over the catalogue +
   `extra="forbid"`), not caught after the fact. → `triage/plan.py`, `triage/compiler.py`
 - **Four semantic checks the schema can't do**: join-path reachability, **fan-out
-  detection** (the double-counting money bug), filter-type compatibility, citation
-  existence. → `triage/semantic.py`
-- **Ingest-time, type-dispatched entity resolution.** Regex for structured ids,
-  normalisation for organisations — one fuzzy threshold across all types is the actual
-  mistake. → `triage/entities/`
-- **The deterministic core needs no LLM and no API key**, which is what makes it
-  golden-testable and reproducible from a clean clone.
+  detection** (the double-counting bug), filter-type compatibility, citation existence.
+  → `triage/semantic.py`
+- **Hybrid retrieval, fused by rank not score.** BM25 (SQLite FTS5) for exact clause and CFR
+  citation matching, dense LSA vectors for semantic recall, combined with Reciprocal Rank
+  Fusion. RRF uses rank position only, so BM25's unbounded scores and cosine's `[-1,1]` never
+  have to be made commensurable — the step that usually breaks hand-rolled hybrid search.
+  → `triage/retrieval.py`
+- **Nothing is hand-curated.** No list of legal suffixes, industry words, stopwords, or
+  keyword→metric mappings anywhere. Every vocabulary is derived from the data that needs it:
+  firms are clustered by IDF over the observed names, the dose-form vocabulary is read from
+  the feed's own `dosage_form` column, retrieval stopwords are learned from chunk frequency,
+  and metric selection scores against the catalogue's own descriptions. A regression test
+  fails if a curated org vocabulary reappears. → `triage/entities/resolver.py`
+- **Type-dispatched entity resolution.** Identifiers (NDC, recall number) are matched by
+  FORMAT and never fuzzed — a one-character difference is a different product. Organisations
+  are clustered. One strategy across all types is the actual mistake. → `triage/entities/`
+- **Five agents, and the boundaries between them are the design.** A question goes
+  gate → linker → planner → {SQL | documents} → synthesis, and each node is denied
+  information it does not need. The planner knows the *boundary* between the two executors
+  and nothing about columns; the SQL agent has the full catalogue and no conversation; the
+  gate has neither and never touches the database. Widening any of those is how a component
+  starts quietly duplicating another. → `triage/planner.py`, `triage/sql_agent.py`
+- **A typed dependency DAG, not a list of subquestions.** "Which firms have the most
+  shortages, and what do their contracts say about termination" is one node feeding another:
+  the document search cannot start until the ranking names the firms. Nodes with no edge
+  between them run concurrently; a `depends_on` edge carries the upstream rows down so the
+  document search is *scoped* to those firms. Run that unscoped and you get a fluent,
+  well-cited answer about the wrong companies. → `triage/planner.py`, `triage/executor.py`
+- **The model never writes a number.** Synthesis emits prose with `{{table:node_id}}`
+  placeholders; the real rows are substituted from executor state. Four validation layers
+  exist to stop the system computing a wrong number, and a synthesiser that retypes results
+  into a sentence would hand that back — a model that can copy `195` can copy `159`. Every
+  `[chunk_id]` is checked against what retrieval actually returned, and invented ones are
+  stripped. → `triage/synthesizer.py`
+- **It stops and asks rather than guessing.** A mention matching nothing, matching two firms
+  equally well, or matching poorly becomes a question to the user, recorded in the session
+  with the agent that raised it. Guessing there produces a confident answer about the wrong
+  company that nothing downstream can detect. → `triage/entities/linker.py`
+- **The deterministic core is still deterministic.** The compiler, the four semantic checks,
+  the catalogue-closed types and RRF fusion have no model in them, and that is exactly why
+  they can be trusted to catch one. The model fills a typed plan; everything after is a pure
+  function of it.
 
-## Quick start (no API key needed for the deterministic path)
+## What the real data changed
 
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+Moving off synthetic data broke assumptions that had gone unnoticed, and each fix is a real
+capability rather than a cosmetic one:
 
-python -m data.generate            # build the SQLite DB + contract corpus (seeded)
-pytest -q                          # ~golden tests, run in seconds, offline
-python cli.py "on-time rate by supplier last quarter"   # structured question, end-to-end
-```
+- **`shortage_reason` is NULL for 1,192 of 1,624 records.** Missingness is preserved rather
+  than coalesced, because "FDA published no reason" and "the reason was blank" are different
+  facts. `_cell` renders NULL as `—` so it is visible in an answer.
+- **Two date formats.** Shortages use `MM/DD/YYYY`, enforcement uses `YYYYMMDD`. Both
+  normalise to ISO-8601; anything unparseable becomes NULL rather than a wrong epoch.
+- **Firm names are genuinely messy.** `Hospira, Inc., a Pfizer Company` and `Pfizer Inc.` are
+  distinct registrants sharing a parent that FDA states only in prose. 1,777 surface forms
+  resolve to 1,440 firms; 218 firms had more than one spelling. Hospira alone appears six
+  ways, including four different spellings of its parent clause.
+- **A hand-written suffix list was measurably incomplete.** Token frequency over the real
+  names surfaced `dba` (5.6%), `compounding` (3.4%), `pharmacy` (6.3%), `specialty` and
+  `holdings` — all boilerplate, none of which anyone thought to write down. That is why the
+  vocabulary is derived rather than listed.
+- **No feed ever writes the bare name people use.** Every observed surface carries a legal
+  suffix, so "Hospira" matches nothing by string lookup. The identifying tokens are derived
+  per firm from IDF, relative to the most distinctive token in each name.
+- **Ambiguous firm names cause confident wrong answers.** A real registrant is named
+  *Contract Pharmaceuticals Limited Canada*, reducing to `contract`; the phrase "what does
+  its **contract** say" matched it and scoped the query to the wrong firm. Anchors are
+  filtered by corpus-derived distinctiveness rather than a blocklist.
+- **`shortages` and `recalls` are siblings with no edge between them.** They share no key
+  beyond the firm, so `shortage_count by classification` is refused by the fan-out check
+  instead of silently double-counting. That refusal is correct, and it is tested.
+
+## Known limitations
+
+Stated plainly rather than left to be discovered:
+
+- **No FDA warning letters yet.** FDA's CDN (Akamai) blocks repeat crawlers, returning a
+  10-byte `Not found.` page that is *not* a genuine 404. The block persisted across a
+  45-minute cooldown. `data/fetch_docs.py` detects the signature explicitly, stops rather
+  than hammering, and resumes from cache — but the corpus currently has zero letters. The
+  compliance-dashboard API requires credentials. This is the weakest part of the pipeline.
+- **The dense retriever is local LSA, not a sentence embedder.** That keeps the build offline
+  and deterministic, but it is co-occurrence based, so a paraphrase sharing no vocabulary
+  with its target ("one company" vs "sole supplier") is not bridged. Documented as a visible
+  `xfail` in `tests/test_retrieval.py`, and `Retriever(embed_fn=...)` is the seam for a real
+  provider.
+- **The corpus is thin.** 20 documents and 1,240 chunks. Sole-source language appears in only
+  2 chunks, so some questions have very few correct targets.
+- **Risk-factor extraction is imperfect.** Item 1A boundaries vary across registrants; the
+  extractor picks the widest valid span and filters to supply-bearing paragraphs, but some
+  non-risk prose (executive bios, R&D spend) survives into the index.
+- **One known bad merge.** "Pharmacy Innovations" and "Health Innovations Pharmacy, Inc"
+  resolve to one firm. They share every token and most trigrams, so no unsupervised signal
+  available here separates them; splitting them needs a supervised pass or an external
+  identifier (FEI, DUNS) that the feeds do not carry. One error in ~216 multi-member clusters.
+- **Routing is the weakest derived component.** Three vocabulary-based signals were tried and
+  all three failed (see the comment block in `planner_rules.py`); what works is keying on
+  question FORM — whether the head noun names a catalogue dimension, and whether an
+  aggregating interrogative is present. That interrogative set is closed-class grammar rather
+  than domain vocabulary, but it is the one place a small fixed pattern list remains.
+- **Keyless NL understanding has a ceiling.** The planner is a stand-in for an LLM planner
+  and is measured on 11 routing cases and 5 planning cases in `tests/test_planner.py`, not on
+  a broad question set. Paraphrases outside those shapes will miss.
+- **No hand-labelled eval set yet.** The synthetic build got ground truth free from its
+  manifest. Real data does not, and ~30 hand-labelled questions is the honest next step.
 
 ## Layout
 
 ```
-data/generate.py     synthetic generator (log-normal delay + injected regime shift)
-triage/catalog.py    metric catalogue + schema columns (single source of truth)
-triage/plan.py       typed QueryPlan (catalogue closed over the type)
-triage/compiler.py   QueryPlan -> parameterised SQL (deterministic)
-triage/semantic.py   join-path / fan-out / filter-type / citation checks
-triage/entities/     type-dispatched ingest-time resolution + alias/mention tables
-triage/errors.py     typed error taxonomy (retryability is a class property)
-cli.py               ask a question, get rows + the plan + a JSON trace
-eval/                30 questions with ground truth, written blind
+data/fetch_fda.py     openFDA pull -> data/sources/*.json.gz   (network; rarely run)
+data/fetch_docs.py    EDGAR + FDA documents -> data/corpus/    (network; rarely run)
+data/ingest.py        snapshot -> SQLite                       (offline; the only DB writer)
+triage/catalog.py     metric catalogue + schema (single source of truth)
+triage/plan.py        typed QueryPlan (catalogue closed over the type)
+triage/compiler.py    QueryPlan -> parameterised SQL (deterministic)
+triage/semantic.py    join-path / fan-out / filter-type / citation checks
+triage/retrieval.py   BM25 + dense LSA, fused with RRF
+triage/entities/resolver.py   unsupervised firm clustering (IDF; no curated lists)
+triage/entities/normalize.py  identifier formats + learned dose-form vocabulary
+triage/planner_rules.py  NL -> QueryPlan, and the structured/documents/both route
+cli.py                ask a question; get rows, citations, the plan, and a JSON trace
 ```
 
-## Status
+## Sources and licensing
 
-The deterministic **crown jewel** (generator → catalogue → plan → compiler → semantic
-checks → entity linker → tests → CLI) is built and runs offline. The LLM agent layer
-(orchestrator DAG, contract analyst retrieval, validator, planner + approval gate) plugs
-into these deterministic tools — see `docs/BUILD_PLAN.md` for the full 48-hour schedule.
+FDA and SEC outputs are US-government works in the public domain, so the committed snapshot
+is redistributable. openFDA data is not for clinical decision-making. The snapshot was taken
+2026-08-27; `update_date` on individual FDA records reflects their own currency.

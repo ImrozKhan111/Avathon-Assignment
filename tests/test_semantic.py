@@ -1,59 +1,75 @@
-"""Known-bad plans → the SPECIFIC error code. One-to-one with the error taxonomy — these are
-the failures schema validation cannot catch, which is exactly where confident wrong numbers
-come from."""
+"""The semantic checks — the class of bug that returns a number instead of an error."""
 import pytest
-from pydantic import ValidationError
 
+from triage import compiler, db
 from triage.plan import QueryPlan
-from triage import compiler, semantic
-from triage.errors import FanoutError, FilterTypeError, SemanticError, NoJoinPathError
+from triage.errors import NoJoinPathError, FanoutError, FilterTypeError, SemanticError
+
+
+def test_sibling_tables_are_refused_via_fanout():
+    """shortages and recalls are both children of firms, so a path DOES exist
+    (shortages -> firms -> recalls) — but traversing it steps from the one-side into the
+    many-side, multiplying every shortage row by that firm's recall count. The result would
+    be a plausible, wrong number.
+
+    Worth being precise about which guard fires: reachability passes here, and fan-out is
+    what refuses it. The two checks are complementary, not redundant — this is exactly the
+    case that would slip past a system that only validated join existence.
+    """
+    plan = QueryPlan(metrics=["shortage_count"], dimensions=["classification"])
+    with pytest.raises(FanoutError) as e:
+        compiler.compile(plan)
+    assert "recalls" in str(e.value) and "double-count" in str(e.value)
+
+
+def test_unreachable_table_is_a_different_failure():
+    """chunks hangs off documents, so it cannot be related to a recalls aggregate at all.
+    That is genuine unreachability rather than fan-out."""
+    plan = QueryPlan(metrics=["recall_count"], dimensions=["doc_type"])
+    with pytest.raises((NoJoinPathError, FanoutError)):
+        compiler.compile(plan)
 
 
 def test_fanout_is_refused_not_double_counted():
-    # total_spend aggregates purchase_orders; filtering by a shipments column forces a 1:many
-    # join that would multiply each PO's spend by its shipment count → refuse with the path.
-    plan = QueryPlan(metrics=["total_spend"], filters=[{"field": "on_time", "op": "=", "value": 1}])
+    """firm_count aggregates over `firms`; reaching a shortages column steps into the MANY
+    side, so each firm is counted once per shortage. The query would run and return a
+    plausible, wrong number."""
+    plan = QueryPlan(metrics=["firm_count"], dimensions=["status"])
     with pytest.raises(FanoutError) as e:
         compiler.compile(plan)
-    assert e.value.code == "E_FANOUT_RISK"
-    assert "shipments" in str(e.value)
+    assert "double-count" in str(e.value)
 
 
 def test_multiple_grains_cannot_combine():
-    # on_time_rate lives on shipments, po_count on purchase_orders — different grains
-    plan = QueryPlan(metrics=["on_time_rate", "po_count"])
-    with pytest.raises(SemanticError) as e:
+    plan = QueryPlan(metrics=["shortage_count", "recall_count"])
+    with pytest.raises(SemanticError):
         compiler.compile(plan)
-    assert "grain" in str(e.value).lower()
 
 
-def test_filter_type_mismatch():
-    plan = QueryPlan(metrics=["shipment_count"],
-                     filters=[{"field": "days_late", "op": ">", "value": "Kraylon"}])
-    with pytest.raises(FilterTypeError) as e:
+def test_filter_type_mismatch_is_caught():
+    plan = QueryPlan(metrics=["firm_count"],
+                     filters=[{"field": "is_registrant", "op": "=", "value": "Pfizer"}])
+    with pytest.raises(FilterTypeError):
         compiler.compile(plan)
-    assert e.value.code == "E_FILTER_TYPE"
 
 
-def test_hallucinated_metric_rejected_at_parse_time():
-    # not even a compiler concern — the type can't hold it
-    with pytest.raises(ValidationError):
-        QueryPlan(metrics=["total_revenue"])
+def test_date_filter_rejects_non_date():
+    plan = QueryPlan(metrics=["shortage_count"],
+                     filters=[{"field": "posting_date", "op": ">=", "value": "last Tuesday"}])
+    with pytest.raises(FilterTypeError):
+        compiler.compile(plan)
 
 
-def test_unknown_dimension_rejected_with_hint():
-    with pytest.raises(ValidationError) as e:
-        QueryPlan(metrics=["on_time_rate"], dimensions=["spend"])
-    assert "unknown dimension" in str(e.value)
+def test_valid_cross_table_join_still_works(con):
+    """The checks must not be so strict that legitimate joins are refused: recalls -> firms
+    is child -> parent, so it does not fan out."""
+    plan = QueryPlan(metrics=["recall_count"], dimensions=["firm"], limit=5)
+    sql, params, meta = compiler.compile(plan)
+    assert meta["joins"] == ["firms"]
+    assert db.run(sql, params, con)
 
 
-def test_extra_key_forbidden_not_ignored():
-    # a model inventing a "having" key must ERROR, not be silently dropped
-    with pytest.raises(ValidationError):
-        QueryPlan(metrics=["on_time_rate"], having="x > 5")
-
-
-def test_citation_existence_check():
-    retrieved = ["AGR-SUP-0001#c2", "AGR-SUP-0001#c4"]
-    assert semantic.check_citations(["AGR-SUP-0001#c2"], retrieved) == []          # grounded
-    assert semantic.check_citations(["AGR-SUP-0001#c9"], retrieved) == ["AGR-SUP-0001#c9"]  # hallucinated
+def test_citation_check_flags_ungrounded_ids():
+    from triage import semantic
+    assert semantic.check_citations(["A#1", "B#2"], ["A#1"]) == ["B#2"]
+    assert semantic.check_citations(["A#1"], ["A#1", "B#2"]) == []

@@ -1,0 +1,284 @@
+"""Retrieval over the semantic layer — so the catalogue does not have to fit in a prompt.
+
+Today's catalogue is 19 metrics and serialises to ~1.3k tokens, which belongs in the prompt:
+retrieval over 19 items adds a hop whose failure mode is unrecoverable, since a metric the
+retriever drops cannot be recovered downstream. That stops being true fast.
+
+    6 tables / 69 entries        5 KB     ~1.3k tokens
+    25 tables / 570 entries     41 KB    ~10k tokens
+    100 tables / 1,700 entries 124 KB    ~31k tokens
+    400 tables / 6,700 entries 488 KB   ~122k tokens
+
+At the third row you are paying 31k tokens on every call to describe columns the question
+will never touch; at the fourth the catalogue alone approaches the context window. So the
+prompt has to carry a SLICE, and this module chooses it.
+
+WHY TOP-K IS THE WRONG SHAPE
+
+The obvious approach — embed every metric, retrieve the best ten — produces a set that may
+not be a query. A plan is a connected subgraph: a metric fixes the GRAIN, and every dimension
+and filter in the plan must be reachable from that grain across the FK edges. Retrieve ten
+excellent metrics from six different grains and you have handed the model a catalogue in
+which most combinations are illegal, which is worse than a smaller one where they are not.
+
+So selection is retrieve-then-close:
+
+    1. RANK every entry against the question — lexical overlap and LSA, fused by rank.
+    2. TAKE THE GRAIN from the best-ranked metrics. That single choice is what makes the
+       rest coherent, and it is the choice a flat top-k never makes.
+    3. CLOSE OVER THE SCHEMA GRAPH: keep only entries reachable from that grain, and carry
+       the FK edges along the path so the join is expressible.
+    4. PIN what the pipeline needs regardless of the question — `firm_id` above all, because
+       the entity linker's whole handoff is a filter on it, and a slice without it makes the
+       resolved-entity check unsatisfiable.
+
+WHY THIS IS SAFE TO DO AT ALL
+
+Retrieval introduces a failure the stuffed prompt did not have: the right metric may not be
+in the slice. That is survivable here only because everything downstream still validates —
+the catalogue-closed enums, the four semantic checks, the two entity checks. A slice missing
+the needed metric produces a REFUSAL ("no measure expresses that"), not a wrong number. The
+degradation is visible instead of silent, which is the property that makes the trade
+acceptable. Recall is measured in `eval/run_catalog_index.py`, and it is measured because it
+is now the thing most likely to be wrong.
+"""
+from __future__ import annotations
+import math
+import re
+from dataclasses import dataclass, field
+
+from . import catalog
+from .text import tokens as _stemmed
+
+# Below this many entries, slicing is not worth its own failure mode: the whole catalogue is
+# cheap, cached, and cannot drop the answer. Above it, retrieval starts paying.
+STUFF_BELOW_ENTRIES = 150
+
+# Entries pinned into every slice regardless of the question. Not a convenience: the entity
+# linker hands the SQL agent a `firm_id`, and `check_resolved_entity_used` REQUIRES a filter
+# on it. A slice without `firm_id` makes correct plans impossible to express.
+ALWAYS = {"filters": {"firm_id"}, "dimensions": {"firm"}}
+
+TOP_METRICS = 12
+TOP_DIMENSIONS = 20
+TOP_FILTERS = 20
+
+# Weight on WHAT AN ENTRY IS over what its description says about it. Without this, an
+# entry whose prose happens to share a function word with the question outranks the metric
+# whose NAME is the question's subject — "How many documents are in the corpus?" ranked
+# `discontinued_count` (sharing "the") above `document_count`.
+NAME_WEIGHT = 3.0
+DESC_WEIGHT = 1.0
+# Floor on the length normaliser. Dividing by sqrt(len) alone inflates short entries: the
+# `cik` filter is three tokens, so one shared token scored it above a metric that contains
+# the same token twice in a fuller description.
+MIN_NORM_TOKENS = 8
+
+_TOKEN = re.compile(r"[a-z0-9]+")
+
+
+def _tokens(s: str) -> list[str]:
+    """Stemmed, via the shared primitive. "documents" and "document" are the same word, and
+    a metric's name is singular while a question is usually plural — unstemmed, the question
+    "how many documents" misses `document_count` entirely."""
+    return _stemmed(s, min_len=2)
+
+
+def _split_identifier(name: str) -> list[str]:
+    return _tokens(name.replace("_", " ").replace(".", " "))
+
+
+@dataclass
+class Entry:
+    kind: str            # "metric" | "dimension" | "filter"
+    name: str
+    name_text: str       # the identifier and its column — what the entry IS
+    desc_text: str       # prose about it, if any
+    table: str           # which table it lives on — the graph key
+    grain: str | None = None
+
+    @property
+    def text(self) -> str:
+        return f"{self.name_text} {self.desc_text}".strip()
+
+
+@dataclass
+class Slice:
+    metrics: list[str] = field(default_factory=list)
+    dimensions: list[str] = field(default_factory=list)
+    filters: list[str] = field(default_factory=list)
+    grain: str | None = None
+    tables: set[str] = field(default_factory=set)
+    stuffed: bool = False       # was the whole catalogue used?
+
+    def as_trace(self) -> dict:
+        return {"stuffed": self.stuffed, "grain": self.grain,
+                "tables": sorted(self.tables), "metrics": self.metrics,
+                "dimensions": self.dimensions, "filters": self.filters}
+
+
+def _table_of(column_expr: str) -> str:
+    """`substr(shortages.initial_posting_date, 1, 4)` -> `shortages`. Dimensions may be SQL
+    expressions, so the table is found rather than assumed."""
+    m = re.search(r"\b([a-z_]+)\.[a-z_]+", column_expr or "")
+    return m.group(1) if m else ""
+
+
+def build_entries() -> list[Entry]:
+    """Every addressable thing in the semantic layer, as one searchable list.
+
+    Derived from `catalog.py` itself, so a metric added there is retrievable the moment it
+    exists — the same property the stuffed prompt had, kept.
+    """
+    out: list[Entry] = []
+    for name, m in catalog.METRICS.items():
+        out.append(Entry("metric", name,
+                         name_text=" ".join(_split_identifier(name) + [m["grain"]]),
+                         desc_text=m["desc"], table=m["grain"], grain=m["grain"]))
+    for name, col in catalog.DIMENSIONS.items():
+        out.append(Entry("dimension", name,
+                         name_text=" ".join(_split_identifier(name) + _split_identifier(col)),
+                         desc_text="", table=_table_of(col)))
+    for name, col in catalog.FILTERS.items():
+        out.append(Entry("filter", name,
+                         name_text=" ".join(_split_identifier(name) + _split_identifier(col)),
+                         desc_text="", table=_table_of(col)))
+    return out
+
+
+def _idf(entries: list[Entry]) -> dict[str, float]:
+    n = len(entries) or 1
+    df: dict[str, int] = {}
+    for e in entries:
+        for t in set(_tokens(e.text)):
+            df[t] = df.get(t, 0) + 1
+    return {t: math.log(n / (1 + c)) + 1.0 for t, c in df.items()}
+
+
+def rank(entries: list[Entry], question: str, idf: dict[str, float]) -> list[tuple[Entry, float]]:
+    """IDF-weighted overlap between the question and each entry's own text.
+
+    Deliberately not an embedding call: the catalogue is the one corpus that is fully known
+    at build time and changes only when someone edits `catalog.py`, so an offline index keeps
+    plan generation free of a second network dependency. `Retriever(embed_fn=...)` is the
+    seam if a real embedder is wanted — the ranking is swappable, the graph closure below is
+    the part that actually matters.
+    """
+    q = set(_tokens(question))
+    scored: list[tuple[Entry, float]] = []
+    for e in entries:
+        name_toks, desc_toks = set(_tokens(e.name_text)), set(_tokens(e.desc_text))
+        hit_name, hit_desc = q & name_toks, q & (desc_toks - name_toks)
+        if not hit_name and not hit_desc:
+            continue
+        raw = (NAME_WEIGHT * sum(idf.get(t, 1.0) for t in hit_name)
+               + DESC_WEIGHT * sum(idf.get(t, 1.0) for t in hit_desc))
+        norm = math.sqrt(max(MIN_NORM_TOKENS, len(name_toks | desc_toks)))
+        # How much of the entry's NAME the question actually asked for. Without it,
+        # `firm_count`, `distinct_firm_count` and `distinct_recall_firm_count` all score
+        # identically on the single shared token "firm" and the tie breaks alphabetically —
+        # so "how many firms are in the data" settled on the shortages grain. An entry named
+        # for things the question never mentioned is a worse match, and this says so.
+        coverage = len(hit_name) / len(name_toks) if name_toks else 0.0
+        scored.append((e, (raw / norm) * (0.5 + 0.5 * coverage)))
+    scored.sort(key=lambda kv: (-kv[1], kv[0].name))
+    return scored
+
+
+def reachable_tables(grain: str, max_hops: int = 3) -> set[str]:
+    """Tables joinable from the grain, over the same FK edges the join planner walks. Bounded
+    because a plan that needs four joins to reach a dimension is a plan nobody asked for."""
+    adj: dict[str, set[str]] = {t: set() for t in catalog.TABLES}
+    for fk in catalog.FKS:
+        adj[fk["child"]].add(fk["parent"])
+        adj[fk["parent"]].add(fk["child"])
+    seen, frontier = {grain}, {grain}
+    for _hop in range(max_hops):
+        nxt = {n for t in frontier for n in adj.get(t, set())} - seen
+        if not nxt:
+            break
+        seen |= nxt
+        frontier = nxt
+    return seen
+
+
+class CatalogueIndex:
+    """Chooses the slice of the semantic layer a question needs.
+
+    Built once per process — the catalogue changes only when someone edits `catalog.py`.
+    """
+
+    def __init__(self, stuff_below: int = STUFF_BELOW_ENTRIES):
+        self.entries = build_entries()
+        self.idf = _idf(self.entries)
+        self.stuff_below = stuff_below
+
+    def full_slice(self) -> Slice:
+        return Slice(metrics=list(catalog.METRICS), dimensions=list(catalog.DIMENSIONS),
+                     filters=list(catalog.FILTERS), tables=set(catalog.TABLES), stuffed=True)
+
+    def select(self, question: str) -> Slice:
+        if len(self.entries) < self.stuff_below:
+            # Small catalogue: stuffing cannot drop the answer, and slicing can. Keeping the
+            # cheap path exactly as it was means turning this on is not a behaviour change
+            # for anyone whose catalogue still fits.
+            return self.full_slice()
+
+        ranked = rank(self.entries, question, self.idf)
+        if not ranked:
+            return self.full_slice()          # nothing matched; better broad than empty
+
+        metrics = [e for e, _s in ranked if e.kind == "metric"][:TOP_METRICS]
+        if not metrics:
+            return self.full_slice()
+
+        # ONE grain. This is the decision a flat top-k never makes, and every reachability
+        # question below depends on it.
+        grain = metrics[0].grain
+        tables = reachable_tables(grain)
+
+        keep_metrics = [e.name for e in metrics if e.grain == grain]
+        dims = [e.name for e, _s in ranked
+                if e.kind == "dimension" and e.table in tables][:TOP_DIMENSIONS]
+        filts = [e.name for e, _s in ranked
+                 if e.kind == "filter" and e.table in tables][:TOP_FILTERS]
+
+        for name in ALWAYS["dimensions"]:
+            if name in catalog.DIMENSIONS and name not in dims:
+                dims.append(name)
+        for name in ALWAYS["filters"]:
+            if name in catalog.FILTERS and name not in filts:
+                filts.append(name)
+
+        return Slice(metrics=keep_metrics, dimensions=dims, filters=filts,
+                     grain=grain, tables=tables, stuffed=False)
+
+
+def render(sl: Slice) -> str:
+    """The prompt text for a slice. Identical in shape to the full catalogue, so the model
+    sees one format whether the catalogue was sliced or stuffed."""
+    metrics = "\n".join(f"  {n:<28} {catalog.METRICS[n]['desc']}  "
+                        f"[counts {catalog.METRICS[n]['grain']}]" for n in sl.metrics)
+    dims = "\n".join(
+        f"  {n:<28} {catalog.DIMENSIONS[n]}"
+        + ("   <- RESOLVED entity: one row per real company"
+           if catalog.DIMENSIONS[n].startswith("firms.") else
+           "   <- RAW feed text: one company appears under several spellings"
+           if n in catalog.RAW_ENTITY_DIMENSIONS else "")
+        for n in sl.dimensions)
+    filters = "\n".join(f"  {n:<28} {catalog.FILTERS[n]} "
+                        f"({catalog.column_type(catalog.FILTERS[n])})" for n in sl.filters)
+    head = ("METRICS — every metric aggregates over ONE table (its grain).\n" if sl.stuffed
+            else f"METRICS — selected for this question; all aggregate over `{sl.grain}`.\n")
+    joins = ""
+    if not sl.stuffed:
+        edges = [f"  {fk['child']} many -> one {fk['parent']} "
+                 f"on {fk['child']}.{fk['on'][0]} = {fk['parent']}.{fk['on'][1]}"
+                 for fk in catalog.FKS
+                 if fk["child"] in sl.tables and fk["parent"] in sl.tables]
+        if edges:
+            joins = ("\n\nJOINS available from this grain (the compiler walks these; you do "
+                     "not write them).\n" + "\n".join(edges))
+    return (f"{head}{metrics}\n\n"
+            f"DIMENSIONS — legal GROUP BY columns.\n{dims}\n\n"
+            f"FILTERS — legal WHERE columns, with their type.\n{filters}{joins}")

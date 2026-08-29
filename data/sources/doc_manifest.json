@@ -1,0 +1,252 @@
+{
+ "contracts": [
+  {
+   "doc_id": "CONTRACT-000095014904000641",
+   "doc_type": "supply_agreement",
+   "registrant": "SCICLONE PHARMACEUTICALS INC  (CIK 0000880771)",
+   "cik": "0000880771",
+   "file_type": "EX-10.26",
+   "file_date": "2004-03-15",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/880771/000095014904000641/f97347exv10w26.txt",
+   "words": 10625,
+   "redactions": 0
+  },
+  {
+   "doc_id": "CONTRACT-000095011603002866",
+   "doc_type": "supply_agreement",
+   "registrant": "IMPAX LABORATORIES INC  (CIK 0001003642)",
+   "cik": "0001003642",
+   "file_type": "EX-10",
+   "file_date": "2003-05-28",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1003642/000095011603002866/ex10-61.txt",
+   "words": 13618,
+   "redactions": 0
+  },
+  {
+   "doc_id": "CONTRACT-000088616304000010",
+   "doc_type": "supply_agreement",
+   "registrant": "LIGAND PHARMACEUTICALS INC  (LGND, LGNDZ, LGNXZ, LGNYZ, LGNZZ)  (CIK 0000886163)",
+   "cik": "0000886163",
+   "file_type": "EX-10",
+   "file_date": "2004-05-07",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/886163/000088616304000010/ex10-275.txt",
+   "words": 11573,
+   "redactions": 0
+  },
+  {
+   "doc_id": "CONTRACT-000095012304001491",
+   "doc_type": "supply_agreement",
+   "registrant": "HALSEY DRUG CO INC/NEW  (ACUR)  (CIK 0000786947)",
+   "cik": "0000786947",
+   "file_type": "EX-10.15",
+   "file_date": "2004-02-10",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/786947/000095012304001491/y93872exv10w15.txt",
+   "words": 3814,
+   "redactions": 0
+  },
+  {
+   "doc_id": "CONTRACT-000101054904000164",
+   "doc_type": "supply_agreement",
+   "registrant": "INYX INC  (CIK 0001114241)",
+   "cik": "0001114241",
+   "file_type": "EX-10.5",
+   "file_date": "2004-03-15",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1114241/000101054904000164/inyx8kaex10135042803.txt",
+   "words": 5632,
+   "redactions": 0
+  },
+  {
+   "doc_id": "CONTRACT-000111667905002703",
+   "doc_type": "supply_agreement",
+   "registrant": "BIOENVISION INC  (CIK 0001028205)",
+   "cik": "0001028205",
+   "file_type": "EX-10",
+   "file_date": "2005-11-14",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1028205/000111667905002703/ex10-31.txt",
+   "words": 7465,
+   "redactions": 0
+  },
+  {
+   "doc_id": "CONTRACT-000090310001500218",
+   "doc_type": "supply_agreement",
+   "registrant": "COLLAGENEX PHARMACEUTICALS INC  (CIK 0001012270)",
+   "cik": "0001012270",
+   "file_type": "EX-10",
+   "file_date": "2001-12-10",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1012270/000090310001500218/form8k_exh10-1dec2001.txt",
+   "words": 1523,
+   "redactions": 10
+  },
+  {
+   "doc_id": "CONTRACT-000091205701517826",
+   "doc_type": "supply_agreement",
+   "registrant": "SERACARE INC  (CIK 0001016608)",
+   "cik": "0001016608",
+   "file_type": "EX-10.10",
+   "file_date": "2001-05-29",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1016608/000091205701517826/a2050667zex-10_10.txt",
+   "words": 2074,
+   "redactions": 0
+  },
+  {
+   "doc_id": "CONTRACT-000095012302004648",
+   "doc_type": "supply_agreement",
+   "registrant": "ENDEAVOR PHARMACEUTICALS INC  (CIK 0001123624)",
+   "cik": "0001123624",
+   "file_type": "EX-10.6",
+   "file_date": "2002-05-03",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1123624/000095012302004648/g75522ex10-6.txt",
+   "words": 6831,
+   "redactions": 0
+  },
+  {
+   "doc_id": "CONTRACT-000101287002004319",
+   "doc_type": "supply_agreement",
+   "registrant": "SCIOS INC  (CIK 0000726512)",
+   "cik": "0000726512",
+   "file_type": "EX-10.57",
+   "file_date": "2002-11-12",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/726512/000101287002004319/dex1057.txt",
+   "words": 12265,
+   "redactions": 0
+  },
+  {
+   "doc_id": "CONTRACT-000100515003000719",
+   "doc_type": "supply_agreement",
+   "registrant": "CELGENE CORP /DE/  (CIK 0000816284)",
+   "cik": "0000816284",
+   "file_type": "EX-10.34",
+   "file_date": "2003-03-31",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/816284/000100515003000719/ex10-34.txt",
+   "words": 8981,
+   "redactions": 0
+  },
+  {
+   "doc_id": "CONTRACT-000095013705002025",
+   "doc_type": "supply_agreement",
+   "registrant": "HALOZYME THERAPEUTICS INC  (HALO)  (CIK 0001159036)",
+   "cik": "0001159036",
+   "file_type": "EX-10.1",
+   "file_date": "2005-02-22",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1159036/000095013705002025/a05968exv10w1.txt",
+   "words": 20119,
+   "redactions": 0
+  },
+  {
+   "doc_id": "CONTRACT-000104746903009258",
+   "doc_type": "supply_agreement",
+   "registrant": "PRAECIS PHARMACEUTICALS INC  (CIK 0001033025)",
+   "cik": "0001033025",
+   "file_type": "EX-10.17",
+   "file_date": "2003-03-19",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1033025/000104746903009258/a2105723zex-10_17.txt",
+   "words": 18747,
+   "redactions": 0
+  },
+  {
+   "doc_id": "CONTRACT-000095014406002099",
+   "doc_type": "supply_agreement",
+   "registrant": "ATHEROGENICS INC  (CIK 0001107601)",
+   "cik": "0001107601",
+   "file_type": "EX-10.34",
+   "file_date": "2006-03-10",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1107601/000095014406002099/g99853exv10w34.txt",
+   "words": 14443,
+   "redactions": 0
+  }
+ ],
+ "filings": [
+  {
+   "doc_id": "RISK-Pfizer-2013",
+   "doc_type": "risk_factors",
+   "registrant": "PFIZER INC  (PFE)  (CIK 0000078003)",
+   "cik": "0000078003",
+   "entity": "Pfizer",
+   "company_names": [
+    "Pfizer Inc.",
+    "Hospira, Inc., a Pfizer Company"
+   ],
+   "file_date": "2013-02-28",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/78003/000007800313000006/pfe-12312012x10k.htm",
+   "accession": "0000078003-13-000006",
+   "words": 5745,
+   "paragraphs": 22
+  },
+  {
+   "doc_id": "RISK-Teva-2022",
+   "doc_type": "risk_factors",
+   "registrant": "TEVA PHARMACEUTICAL INDUSTRIES LTD  (TEVA, TEVJF)  (CIK 0000818686)",
+   "cik": "0000818686",
+   "entity": "Teva",
+   "company_names": [
+    "Teva Pharmaceuticals USA, Inc."
+   ],
+   "file_date": "2022-02-09",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/818686/000119312522032667/d130792d10k.htm",
+   "accession": "0001193125-22-032667",
+   "words": 1215,
+   "paragraphs": 8
+  },
+  {
+   "doc_id": "RISK-Viatris-2025",
+   "doc_type": "risk_factors",
+   "registrant": "Viatris Inc  (VTRS)  (CIK 0001792044)",
+   "cik": "0001792044",
+   "entity": "Viatris",
+   "company_names": [
+    "Mylan Pharmaceuticals Inc., a Viatris Company",
+    "Mylan Institutional, a Viatris Company"
+   ],
+   "file_date": "2025-02-27",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1792044/000179204425000008/vtrs-20241231.htm",
+   "accession": "0001792044-25-000008",
+   "words": 15442,
+   "paragraphs": 63
+  },
+  {
+   "doc_id": "RISK-Amneal-2023",
+   "doc_type": "risk_factors",
+   "registrant": "Amneal Pharmaceuticals, Inc.  (AMRX)  (CIK 0001723128)",
+   "cik": "0001723128",
+   "entity": "Amneal",
+   "company_names": [
+    "Amneal Pharmaceuticals"
+   ],
+   "file_date": "2023-03-03",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1723128/000172312823000009/amrx-20221231.htm",
+   "accession": "0001723128-23-000009",
+   "words": 11683,
+   "paragraphs": 36
+  },
+  {
+   "doc_id": "RISK-Endo-2020",
+   "doc_type": "risk_factors",
+   "registrant": "Endo International plc  (CIK 0001593034)",
+   "cik": "0001593034",
+   "entity": "Endo",
+   "company_names": [
+    "Endo Pharmaceuticals, Inc."
+   ],
+   "file_date": "2020-02-26",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1593034/000159303420000019/endp-12312019x10k.htm",
+   "accession": "0001593034-20-000019",
+   "words": 26450,
+   "paragraphs": 39
+  },
+  {
+   "doc_id": "RISK-ICUMedical-2012",
+   "doc_type": "risk_factors",
+   "registrant": "ICU MEDICAL INC/DE  (ICUI)  (CIK 0000883984)",
+   "cik": "0000883984",
+   "entity": "ICU Medical",
+   "company_names": [
+    "Otsuka ICU Medical LLC"
+   ],
+   "file_date": "2012-03-23",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/883984/000088398412000041/icui1231201110-k.htm",
+   "accession": "0000883984-12-000041",
+   "words": 2242,
+   "paragraphs": 16
+  }
+ ]
+}

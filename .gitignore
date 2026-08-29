@@ -2,8 +2,22 @@
 __pycache__/
 *.pyc
 .pytest_cache/
-# generated artifacts (rebuilt by `python -m data.generate`)
-data/supplier_triage.db
-data/corpus/
 .env
 *.egg-info/
+
+# The database is a build artifact — rebuild it with `python -m data.ingest`.
+data/supply_qa.db
+
+# Conversation history. Personal, per-machine, and never a build input — the gate reads it
+# but nothing reconstructs it. Kept in its own file so rebuilding the corpus cannot destroy it.
+data/sessions.db
+
+# NOT ignored, deliberately: data/extractions.json — the entity-extraction cache, keyed by
+# chunk content hash. ~900 KB, and regenerating it is 1,240 model calls (~5 minutes, a few
+# dollars). Committing it is the same trade as the corpus snapshot below: a clean clone
+# reproduces the mention links without paying for them again.
+
+# NOT ignored, deliberately: data/sources/*.json.gz and data/corpus/**/*.txt.
+# Those are the committed real-data snapshot. They are what makes the build reproducible
+# from a clean clone without hitting the FDA and SEC APIs (which rate-limit, change
+# continuously, and in FDA's case will block a repeat crawler outright).

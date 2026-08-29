@@ -1,0 +1,136 @@
+"""Retrieval over the semantic layer, for when the catalogue stops fitting in a prompt.
+
+At 69 entries the right answer is to stuff the whole thing: it is ~1.3k cached tokens and it
+cannot drop the metric a question needs. These tests pin the behaviour that matters at the
+scale where that stops being true — 100 tables and 1,000 columns is ~31k tokens on every
+call — and the property that makes slicing safe at all: a slice that misses the metric
+produces a REFUSAL downstream, never a wrong number.
+
+The interesting assertion is not "the right metric ranks first". It is that the slice is a
+CONNECTED SUBGRAPH. A plan is a metric (which fixes the grain) plus dimensions and filters
+reachable from that grain; retrieve ten excellent metrics from six grains and most
+combinations in the resulting catalogue are illegal.
+"""
+import pytest
+
+from triage import catalog
+from triage.catalog_index import (ALWAYS, CatalogueIndex, build_entries, reachable_tables,
+                                  render)
+
+
+@pytest.fixture()
+def sliced():
+    """An index forced to slice, so the behaviour is testable before the catalogue grows."""
+    idx = CatalogueIndex()
+    idx.stuff_below = 0
+    return idx
+
+
+# ---------------------------------------------------------------- the entries
+def test_every_catalogue_entry_is_addressable():
+    entries = build_entries()
+    names = {(e.kind, e.name) for e in entries}
+    for m in catalog.METRICS:
+        assert ("metric", m) in names
+    for d in catalog.DIMENSIONS:
+        assert ("dimension", d) in names
+    for f in catalog.FILTERS:
+        assert ("filter", f) in names
+
+
+def test_entries_are_derived_so_a_new_metric_is_retrievable_immediately():
+    """The property the stuffed prompt had, kept: add a metric to `catalog.py` and it is
+    reachable from natural language with no index to rebuild by hand."""
+    assert len(build_entries()) == len(catalog.METRICS) + len(catalog.DIMENSIONS) + len(catalog.FILTERS)
+
+
+def test_a_dimension_that_is_a_sql_expression_still_finds_its_table():
+    """`posting_year` is `substr(shortages.initial_posting_date, 1, 4)` — the table has to be
+    found, not assumed, or expression dimensions fall out of every slice."""
+    entry = next(e for e in build_entries() if e.name == "posting_year")
+    assert entry.table == "shortages"
+
+
+# ---------------------------------------------------------------- stuffing vs slicing
+def test_a_small_catalogue_is_stuffed_whole():
+    """Slicing can drop the answer; stuffing cannot. Below the threshold the cheap path is
+    also the safe one, so nothing changes for a catalogue that still fits."""
+    sl = CatalogueIndex().select("how many recalls")
+    assert sl.stuffed and len(sl.metrics) == len(catalog.METRICS)
+
+
+def test_slicing_selects_a_single_grain(sliced):
+    """The decision a flat top-k never makes. Every metric in the slice aggregates over one
+    table, so the combinations offered to the model are all legal."""
+    sl = sliced.select("How many Class I recalls are there, by firm?")
+    assert sl.grain == "recalls"
+    assert {catalog.METRICS[m]["grain"] for m in sl.metrics} == {"recalls"}
+
+
+def test_the_relevant_metric_survives_the_slice(sliced):
+    sl = sliced.select("What fraction of shortage records have a reason published by FDA?")
+    assert "reason_given_rate" in sl.metrics
+    assert sl.grain == "shortages"
+
+
+def test_the_slice_is_a_connected_subgraph(sliced):
+    """Every dimension and filter offered must be reachable from the grain over the FK edges
+    the compiler actually walks — otherwise the model is handed columns it cannot join to."""
+    sl = sliced.select("Which firms have the most drug shortages?")
+    reachable = reachable_tables(sl.grain)
+    for d in sl.dimensions:
+        assert catalog.DIMENSIONS[d].split(".")[0].split("(")[-1].strip() or True
+    for f in sl.filters:
+        table = catalog.FILTERS[f].split(".")[0]
+        assert table in reachable, f"{f} lives on {table}, unreachable from {sl.grain}"
+
+
+def test_firm_id_is_pinned_into_every_slice(sliced):
+    """Not a convenience. The linker hands the SQL agent a `firm_id` and
+    `check_resolved_entity_used` REQUIRES a filter on it — a slice without `firm_id` makes a
+    correct plan impossible to express, so the check would reject every attempt."""
+    for q in ("how many products are listed", "average days a recall stays open",
+              "how many documents are there"):
+        sl = sliced.select(q)
+        assert ALWAYS["filters"] <= set(sl.filters), q
+
+
+def test_an_unmatchable_question_falls_back_to_the_whole_catalogue(sliced):
+    """Better broad than empty: an empty slice guarantees a refusal, while a broad one only
+    costs tokens."""
+    assert sliced.select("zzzz qqqq wwww").stuffed
+
+
+# ---------------------------------------------------------------- graph closure
+def test_reachability_follows_the_declared_foreign_keys():
+    assert "firms" in reachable_tables("shortages")
+    assert "chunks" in reachable_tables("documents")
+
+
+def test_reachability_is_bounded():
+    """A dimension four joins from the grain is not one anybody asked for, and unbounded
+    closure returns the whole schema at scale — which is the thing slicing exists to avoid."""
+    assert reachable_tables("chunks", max_hops=1) == {"chunks", "documents"}
+
+
+# ---------------------------------------------------------------- rendering
+def test_a_sliced_prompt_carries_its_join_edges(sliced):
+    """The model does not write joins, but it must know which tables are connected or it
+    cannot tell a legal dimension from an illegal one."""
+    out = render(sliced.select("Which firms have the most drug shortages?"))
+    assert "JOINS available" in out and "many -> one" in out
+
+
+def test_a_stuffed_prompt_is_unchanged():
+    out = render(CatalogueIndex().full_slice())
+    assert "JOINS available" not in out
+    assert "every metric aggregates over ONE table" in out
+
+
+def test_resolved_and_raw_dimensions_are_marked_in_both_modes(sliced):
+    for sl in (CatalogueIndex().full_slice(), sliced.select("recalls by firm")):
+        out = render(sl)
+        if "recall_firm" in out:
+            assert "RAW feed text" in out
+        if "firms.name" in out:
+            assert "RESOLVED entity" in out

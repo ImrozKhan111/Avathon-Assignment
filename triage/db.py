@@ -6,13 +6,17 @@ import sqlite3
 from .errors import AgentError
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DB_PATH = os.path.join(HERE, "data", "supplier_triage.db")
+DB_PATH = os.path.join(HERE, "data", "supply_qa.db")
 
 
-def connect() -> sqlite3.Connection:
+def connect(check_same_thread: bool = True) -> sqlite3.Connection:
+    """`check_same_thread=False` is for the ONE long-lived reader shared across the DAG
+    executor's threads — the retriever, which holds a prebuilt LSA index that would be far
+    too expensive to rebuild per thread. Callers that opt out must serialise their own
+    access (the executor holds a lock); every per-node connection keeps the default."""
     if not os.path.exists(DB_PATH):
-        raise AgentError(f"database missing at {DB_PATH} — run `python -m data.generate` first")
-    con = sqlite3.connect(DB_PATH)
+        raise AgentError(f"database missing at {DB_PATH} — run `python -m data.ingest` first")
+    con = sqlite3.connect(DB_PATH, check_same_thread=check_same_thread)
     con.row_factory = sqlite3.Row
     return con
 

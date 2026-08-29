@@ -1,72 +1,85 @@
-"""Golden tests for the deterministic compiler — plan in, exact SQL out. Milliseconds, offline.
+"""Golden tests for the QueryPlan -> SQL compiler.
 
-An LLM-writes-SQL system cannot have these: its output isn't deterministic. Ours can, and that
-is evidence FOR the architecture, not just hygiene.
+The compiler is a pure function of the plan, which is what makes exact-string assertions
+legitimate here: if the emitted SQL changes, that is a deliberate decision someone should see
+in a diff, not a silent drift.
 """
-from triage.plan import QueryPlan
+import pytest
+from pydantic import ValidationError
+
 from triage import compiler, db
+from triage.plan import QueryPlan
 from tests.conftest import norm_sql
 
 
 def test_single_metric_by_dimension_exact_sql():
-    plan = QueryPlan(metrics=["on_time_rate", "shipment_count"], dimensions=["supplier"],
-                     order_by="on_time_rate", descending=False, limit=3)
+    plan = QueryPlan(metrics=["shortage_count"], dimensions=["firm"], limit=10)
     sql, params, meta = compiler.compile(plan)
     assert norm_sql(sql) == norm_sql("""
-        SELECT suppliers.short_name AS supplier,
-               AVG(shipments.on_time) AS on_time_rate,
-               COUNT(*) AS shipment_count
-        FROM shipments
-          JOIN purchase_orders ON shipments.po_id = purchase_orders.po_id
-          JOIN suppliers ON purchase_orders.supplier_id = suppliers.supplier_id
-        GROUP BY suppliers.short_name
-        ORDER BY on_time_rate ASC
-        LIMIT 3""")
+        SELECT firms.name AS firm, COUNT(*) AS shortage_count
+        FROM shortages
+          JOIN firms ON shortages.firm_id = firms.firm_id
+        GROUP BY firms.name
+        ORDER BY shortage_count DESC
+        LIMIT 10""")
     assert params == []
-    assert meta["grain"] == "shipments"
+    assert meta["grain"] == "shortages" and meta["joins"] == ["firms"]
 
 
 def test_filter_is_parameterised_not_inlined():
-    plan = QueryPlan(metrics=["on_time_rate"], dimensions=["quarter"],
-                     filters=[{"field": "country", "op": "=", "value": "IN"}])
+    plan = QueryPlan(metrics=["shortage_count"],
+                     filters=[{"field": "firm", "op": "=", "value": "Pfizer Inc.'; DROP TABLE--"}])
     sql, params, _ = compiler.compile(plan)
-    assert "suppliers.country = ?" in norm_sql(sql)     # value never inlined → no injection
-    assert params == ["IN"]
+    assert "DROP TABLE" not in sql
+    assert "firms.name = ?" in sql
+    assert params == ["Pfizer Inc.'; DROP TABLE--"]
 
 
 def test_in_operator_expands_placeholders():
-    plan = QueryPlan(metrics=["shipment_count"],
-                     filters=[{"field": "reliability_tier", "op": "in", "value": ["A", "B"]}])
+    plan = QueryPlan(metrics=["recall_count"],
+                     filters=[{"field": "classification", "op": "in",
+                               "value": ["Class I", "Class II"]}])
     sql, params, _ = compiler.compile(plan)
-    assert "IN (?, ?)" in norm_sql(sql)
-    assert params == ["A", "B"]
+    assert "recalls.classification IN (?, ?)" in sql
+    assert params == ["Class I", "Class II"]
 
 
-def test_compound_key_join_is_safe_and_used():
-    # total_spend needs unit_price via a 1:1 compound join — must compile (no fan-out)
-    plan = QueryPlan(metrics=["total_spend"], dimensions=["supplier"], limit=5)
+def test_expression_dimension_resolves_to_its_table():
+    """posting_year is substr(shortages.initial_posting_date,...), not a plain column. The
+    join planner must still see that it belongs to `shortages`."""
+    plan = QueryPlan(metrics=["shortage_count"], dimensions=["posting_year"])
     sql, _, meta = compiler.compile(plan)
-    assert "supplier_materials" in meta["joins"]
-    assert "purchase_orders.material_id = supplier_materials.material_id" in norm_sql(sql)
+    assert meta["grain"] == "shortages"
+    assert "substr(shortages.initial_posting_date, 1, 4) AS posting_year" in sql
 
 
-def test_compiles_and_executes_with_correct_shape():
-    plan = QueryPlan(metrics=["on_time_rate", "shipment_count"], dimensions=["reliability_tier"],
-                     order_by="reliability_tier", descending=False)
-    sql, params, _ = compiler.compile(plan)
-    rows = db.run(sql, params)
-    assert {r["reliability_tier"] for r in rows} == {"A", "B", "C"}
-    # sanity: healthy tier A is far more on-time than tier C (ground truth from the generator)
-    by = {r["reliability_tier"]: r["on_time_rate"] for r in rows}
-    assert by["A"] > by["C"]
+def test_hallucinated_metric_fails_at_parse_time_not_runtime():
+    """The catalogue is closed over the type, so an invented metric is a ValidationError
+    before the compiler is ever reached."""
+    with pytest.raises(ValidationError):
+        QueryPlan(metrics=["profit_margin"])
 
 
-def test_query_always_compiles_dry_run():
-    # query validity should be 100% by construction — EXPLAIN never errors on a compiled plan
-    for plan in [
-        QueryPlan(metrics=["po_count"], dimensions=["country"]),
-        QueryPlan(metrics=["avg_days_late"], dimensions=["quarter"]),
-        QueryPlan(metrics=["avg_days_of_supply"], dimensions=["material_type"]),
-    ]:
-        sql, params, _ = compiler.compile(plan)
-        assert db.explain(sql, params)          # returns a non-empty query plan, no exception
+def test_unknown_filter_field_reports_near_misses():
+    with pytest.raises(ValidationError) as e:
+        QueryPlan(metrics=["shortage_count"],
+                  filters=[{"field": "compnay", "op": "=", "value": "x"}])
+    assert "unknown filter field" in str(e.value)
+
+
+@pytest.mark.parametrize("kw", [
+    dict(metrics=["shortage_count"], dimensions=["firm"]),
+    dict(metrics=["current_shortage_count"], dimensions=["drug"]),
+    dict(metrics=["recall_count", "class_i_recall_count"], dimensions=["classification"]),
+    dict(metrics=["shortage_count"], dimensions=["posting_year"]),
+    dict(metrics=["document_count"], dimensions=["doc_type"]),
+    dict(metrics=["chunk_count"]),
+])
+def test_every_plan_compiles_and_executes(kw, con):
+    """Compiling is not enough — the SQL must actually run against the real schema."""
+    sql, params, _ = compiler.compile(QueryPlan(**kw))
+    db.explain(sql, params, con)
+    rows = db.run(sql, params, con)
+    assert isinstance(rows, list)
+    for m in kw["metrics"]:
+        assert not rows or m in rows[0]
