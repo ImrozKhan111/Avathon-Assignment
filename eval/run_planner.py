@@ -6,8 +6,8 @@
 from __future__ import annotations
 import sys
 
-from triage.llm import Claude
-from triage.planner import Planner
+from triage.core.llm import Claude
+from triage.serve.planner import Planner
 from eval.harness import (CaseResult, Report, check, expect_absent, expect_equal,
                           expect_subset, guard, raise_if_blocked, run_report)
 from eval.planner_cases import PLANNER_CASES

@@ -54,7 +54,7 @@ class DocsAgent:
             # The graph, not the flat mention table: identity is merged there, so the many
             # spellings of one company are one node and a firm id reaches every passage that
             # named it under any surface form.
-            from .graph import GraphStore
+            from ..core.graph import GraphStore
             allowed = GraphStore(self.con).chunks_for(firm_ids)
             trace = {"query": question, "scoped_by": "mentions", "firm_ids": list(firm_ids),
                      "eligible_chunks": len(allowed)}

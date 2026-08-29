@@ -10,10 +10,10 @@ import json
 
 import pytest
 
-from triage import prompts
-from triage.gate import GateOutput
-from triage.planner import QueryDAG
-from triage.sql_agent import WireQueryPlan
+from triage.core import prompts
+from triage.serve.gate import GateOutput
+from triage.serve.planner import QueryDAG
+from triage.serve.sql_agent import WireQueryPlan
 
 AGENTS = [("sql", WireQueryPlan), ("gate", GateOutput), ("planner", QueryDAG)]
 

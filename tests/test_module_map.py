@@ -46,8 +46,26 @@ def test_the_online_path_never_reaches_document_parsing():
         assert build_only not in reachable_online, f"a question can reach {build_only}"
 
 
-def test_unused_modules_are_named_rather_than_hidden():
-    """`concepts.py` is reachable from neither entry point — 215 lines kept for a design
-    argument `mentions.py` cites in a comment. Recording it as unused is the honest state;
-    quietly leaving it in the tree is how dead code becomes permanent."""
-    assert tools_map.classify()["unused"] == {"concepts"}
+ROLE_DIR = {"online": "serve", "build": "build", "shared": "core"}
+
+
+def test_the_folder_a_module_sits_in_matches_when_it_runs():
+    """The point of the packages. `triage/serve` means per question, `triage/build` means
+    offline, `triage/core` means both — and the import graph decides, not the person who
+    moved the file. A module that drifts into being used by the other path fails HERE, with
+    the folder it should move to named, rather than the layout quietly becoming decorative."""
+    c = tools_map.classify()
+    wrong = []
+    for role, want in ROLE_DIR.items():
+        for m in c[role]:
+            got = tools_map.declared_package(m, c["paths"])
+            if got != want:
+                wrong.append(f"{c['paths'][m]} is used by the {role} path — move to triage/{want}")
+    assert not wrong, "\n".join(wrong)
+
+
+def test_nothing_is_unreachable():
+    """A module no entry point can reach is dead, and dead code becomes permanent the moment
+    it stops being noticed. `concepts.py` was 215 lines kept for a design argument a comment
+    cited; the argument now lives in the comment and the file is gone."""
+    assert tools_map.classify()["unused"] == set()

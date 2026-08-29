@@ -7,8 +7,9 @@ in a diff, not a silent drift.
 import pytest
 from pydantic import ValidationError
 
-from triage import catalog, compiler, db
-from triage.plan import QueryPlan
+from triage.core import catalog, db
+from triage.serve import compiler
+from triage.serve.plan import QueryPlan
 from tests.conftest import norm_sql
 
 
@@ -201,7 +202,7 @@ def test_every_query_carries_a_limit_even_when_the_plan_does_not_ask():
 def test_the_ceiling_clamps_rather_than_refuses():
     """A model asking for 99999 meant "all of them". Clamping answers that question with as
     many as we will return; refusing answers it with an error, which is worse and no safer."""
-    from triage.sql_agent import WireQueryPlan
+    from triage.serve.sql_agent import WireQueryPlan
     from conftest import wire_plan
     plan = WireQueryPlan.model_validate(
         wire_plan(["recall_count"], limit=99999)).to_query_plan()
@@ -213,7 +214,7 @@ def test_the_ceiling_clamps_rather_than_refuses():
 def test_the_bounds_have_one_definition():
     """These were two magic 1000s — one in the plan's field, one in the wire clamp. That is
     the shape of thing that drifts and then disagrees about what is legal."""
-    import triage.plan as plan_mod
+    import triage.serve.plan as plan_mod
     assert plan_mod.QueryPlan.model_fields["limit"].default == catalog.DEFAULT_LIMIT
 
 
@@ -236,6 +237,6 @@ def test_no_join_is_ever_written_without_a_condition():
 def test_an_unrelatable_table_is_refused_not_cross_joined():
     """The other half: when no key relates the tables, the answer is a refusal. Gluing them
     together would produce rows nobody asked for and a total nobody could check."""
-    from triage.errors import SemanticError
+    from triage.core.errors import SemanticError
     with pytest.raises(SemanticError):
         compiler.compile(QueryPlan(metrics=["recall_count"], dimensions=["doc_type"]))

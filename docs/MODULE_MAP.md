@@ -9,42 +9,38 @@ Two entry points define the split: `cli.py` (a question) and `data/build.py`
 
 ## online (12) — runs per question, in `cli.answer`
 
-- `triage/catalog_index.py`
-- `triage/compiler.py`
-- `triage/docs_agent.py`
-- `triage/executor.py`
-- `triage/gate.py`
-- `triage/plan.py`
-- `triage/planner.py`
-- `triage/semantic.py`
-- `triage/session.py`
-- `triage/sql_agent.py`
-- `triage/synthesizer.py`
-- `triage/text.py`
+- `triage/serve/catalog_index.py`
+- `triage/serve/compiler.py`
+- `triage/serve/docs_agent.py`
+- `triage/serve/executor.py`
+- `triage/serve/gate.py`
+- `triage/serve/plan.py`
+- `triage/serve/planner.py`
+- `triage/serve/semantic.py`
+- `triage/serve/session.py`
+- `triage/serve/sql_agent.py`
+- `triage/serve/synthesizer.py`
+- `triage/serve/text.py`
 
 ## build (6) — runs in `python -m data.build`, never at question time
 
-- `triage/doctree.py`
-- `triage/extract.py`
-- `triage/entities/mentions.py`
-- `triage/entities/normalize.py`
-- `triage/ontology.py`
-- `triage/entities/resolver.py`
+- `triage/build/doctree.py`
+- `triage/build/extract.py`
+- `triage/build/mentions.py`
+- `triage/build/normalize.py`
+- `triage/build/ontology.py`
+- `triage/build/resolver.py`
 
 ## shared (8) — both paths
 
-- `triage/catalog.py`
-- `triage/db.py`
-- `triage/errors.py`
-- `triage/graph.py`
-- `triage/entities/linker.py`
-- `triage/llm.py`
-- `triage/prompts.py`
-- `triage/retrieval.py`
-
-## unused (1) — reachable from neither entry point
-
-- `triage/concepts.py`
+- `triage/core/catalog.py`
+- `triage/core/db.py`
+- `triage/core/errors.py`
+- `triage/core/graph.py`
+- `triage/core/linker.py`
+- `triage/core/llm.py`
+- `triage/core/prompts.py`
+- `triage/core/retrieval.py`
 
 ## data/ — the build's own steps
 

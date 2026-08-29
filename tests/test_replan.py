@@ -2,7 +2,7 @@
 import pytest
 
 from cli import MAX_REPLANS, replan_feedback
-from triage.planner import QueryDAG
+from triage.serve.planner import QueryDAG
 from conftest import dag_response
 
 

@@ -17,8 +17,8 @@ import json
 
 import pytest
 
-from triage import ontology
-from triage.extract import (Cache, Extraction, Extractor, PROMPT_VERSION, cache_key,
+from triage.build import ontology
+from triage.build.extract import (Cache, Extraction, Extractor, PROMPT_VERSION, cache_key,
                             split_known)
 
 
@@ -81,7 +81,7 @@ def test_a_prompt_change_invalidates_everything():
     """Correct, and the right price. A cache keyed only on text would keep serving results
     produced by instructions that no longer exist."""
     a = cache_key("same text", "m")
-    import triage.extract as m
+    import triage.build.extract as m
     original = m.PROMPT_VERSION
     try:
         m.PROMPT_VERSION = original + "-changed"
@@ -112,7 +112,7 @@ def test_a_malformed_response_is_not_cached(cache):
 def test_the_prompt_carries_the_generated_vocabulary():
     """Adding a type to `ontology.py` changes the prompt on the next call, with nothing else
     to edit — the same derived-not-declared rule the rest of the system follows."""
-    from triage import prompts
+    from triage.core import prompts
     text = prompts.system("extractor", vocabulary=ontology.describe())
     for t in ontology.type_names():
         assert t in text

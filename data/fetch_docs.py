@@ -33,7 +33,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from triage.entities.resolver import split_parent
+from triage.build.resolver import split_parent
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORPUS = os.path.join(HERE, "corpus")
@@ -52,7 +52,7 @@ def sec_contact() -> str:
     and `.env` is where this project already keeps ANTHROPIC_API_KEY — so a contributor had
     two different places to configure two secrets for no reason.
     """
-    from triage.llm import load_env
+    from triage.core.llm import load_env
     load_env()
     return os.environ.get("SEC_CONTACT_EMAIL", "").strip()
 

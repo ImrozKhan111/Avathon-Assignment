@@ -12,8 +12,9 @@ this shows what that costs.
 from __future__ import annotations
 import sys
 
-from triage import catalog, catalog_index
-from triage.catalog_index import CatalogueIndex, render
+from triage.core import catalog
+from triage.serve import catalog_index
+from triage.serve.catalog_index import CatalogueIndex, render
 from eval.catalog_index_cases import CATALOG_INDEX_CASES, PARAPHRASE_CASES
 from eval.harness import CaseResult, Report, check, guard, run_report
 

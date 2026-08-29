@@ -5,7 +5,7 @@ deterministic. It is what happens when an upstream node has named the firms: an 
 search over the whole corpus returns a fluent, well-cited answer about the wrong companies,
 which is worse than no answer.
 """
-from triage.docs_agent import DocsAgent, _identifying
+from triage.serve.docs_agent import DocsAgent, _identifying
 
 
 class _FakeRetriever:
@@ -88,7 +88,7 @@ def test_without_a_connection_mention_scoping_is_simply_off(con):
 def test_with_a_connection_it_scopes_by_who_the_passage_is_about(con):
     """The whole point of the mention table: Baxter is named in 91 passages and filed none
     of the documents, so scoping on the filer could never reach it."""
-    from triage.entities import mentions
+    from triage.build import mentions
     r = _FakeRetriever([_hit("CONTRACT-X#001", "Some Other Filer"), _hit("c2", "Teva")])
     out = DocsAgent(r, k=2, con=con).run("supply terms",
                                          firm_ids=["FIRM-baxter-healthcare"])

@@ -13,7 +13,7 @@ and the last one calls it several times per turn.
 from __future__ import annotations
 import sys
 
-from triage.llm import model_name
+from triage.core.llm import model_name
 from eval.harness import LLMBlocked
 
 FREE = [("entities", "eval.run_entities"), ("docs", "eval.run_docs"),

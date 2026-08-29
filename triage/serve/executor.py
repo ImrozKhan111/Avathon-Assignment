@@ -23,9 +23,9 @@ from __future__ import annotations
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
-from . import db
-from .errors import AgentError
-from . import catalog
+from ..core import db
+from ..core.errors import AgentError
+from ..core import catalog
 from .planner import PlanNode, QueryDAG
 
 MAX_WORKERS = 4

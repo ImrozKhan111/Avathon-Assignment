@@ -30,11 +30,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
-from . import catalog, catalog_index, compiler, db
-from . import prompts
-from .errors import (AgentError, CapabilityGap, MalformedPlanError, SemanticError,
+from ..core import catalog, db
+from . import catalog_index, compiler
+from ..core import prompts
+from ..core.errors import (AgentError, CapabilityGap, MalformedPlanError, SemanticError,
                      TransientError)
-from .llm import json_schema_for
+from ..core.llm import json_schema_for
 from .plan import GrainName, MetricName, QueryPlan
 
 # Enums built FROM the catalogue, exactly as `plan.py` does it — so the constrained sampler
@@ -185,7 +186,7 @@ def describe_catalogue(question: str | None = None,
 
 
 # The text lives in prompts/agents.yaml — see triage/prompts.py for why, and
-# `python -m triage.prompts sql "<question>"` to see a full assembled request.
+# `python -m triage.core.prompts sql "<question>"` to see a full assembled request.
 SYSTEM = prompts.system("sql")
 
 
@@ -220,7 +221,7 @@ def build_user_prompt(question: str, resolved: list[tuple[str, str]] | None = No
 class SQLAgent:
     """question -> validated QueryPlan -> SQL -> rows, with one repair round.
 
-    `llm` must expose `json(...)` and `chat(...)` — `triage.llm.Claude`, or a fake.
+    `llm` must expose `json(...)` and `chat(...)` — `triage.core.llm.Claude`, or a fake.
     """
 
     def __init__(self, llm, effort: str | None = None):

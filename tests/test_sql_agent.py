@@ -9,8 +9,8 @@ not something a model can act on.
 """
 import pytest
 
-from triage.sql_agent import SQLAgent, WireQueryPlan, describe_catalogue
-from triage.errors import MalformedPlanError, SemanticError, TransientError
+from triage.serve.sql_agent import SQLAgent, WireQueryPlan, describe_catalogue
+from triage.core.errors import MalformedPlanError, SemanticError, TransientError
 
 from conftest import ScriptedLLM, wire_plan
 
@@ -62,7 +62,7 @@ def test_a_hallucinated_filter_field_cannot_be_constructed():
 def test_the_catalogue_prompt_is_generated_from_catalog_py():
     """This is the node that DOES get column definitions — and it gets them derived, so a
     new metric is reachable from natural language the moment it is added."""
-    from triage import catalog
+    from triage.core import catalog
     desc, trace = describe_catalogue()
     assert trace["stuffed"] is True          # 69 entries: below the slicing threshold
     for name in catalog.METRICS:
@@ -258,7 +258,7 @@ def test_a_raw_dimension_is_refused_even_with_no_entity_resolved(con):
 def test_the_worked_examples_show_the_resolved_column(con):
     """Few-shots live in the system block so they are cached, and they must demonstrate the
     rule rather than only state it — the failing case was exactly 'Class I recalls by firm'."""
-    from triage.sql_agent import SYSTEM
+    from triage.serve.sql_agent import SYSTEM
     assert "WORKED EXAMPLES" in SYSTEM
     assert '"dimensions": ["firm"]' in SYSTEM
     assert '"field": "firm_id"' in SYSTEM

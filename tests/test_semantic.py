@@ -1,9 +1,10 @@
 """The semantic checks — the class of bug that returns a number instead of an error."""
 import pytest
 
-from triage import compiler, db, semantic
-from triage.plan import QueryPlan
-from triage.errors import NoJoinPathError, FanoutError, FilterTypeError, SemanticError
+from triage.core import db
+from triage.serve import compiler, semantic
+from triage.serve.plan import QueryPlan
+from triage.core.errors import NoJoinPathError, FanoutError, FilterTypeError, SemanticError
 
 
 def test_sibling_tables_are_refused_via_fanout():
@@ -70,7 +71,7 @@ def test_valid_cross_table_join_still_works(con):
 
 
 def test_citation_check_flags_ungrounded_ids():
-    from triage import semantic
+    from triage.serve import semantic
     assert semantic.check_citations(["A#1", "B#2"], ["A#1"]) == ["B#2"]
     assert semantic.check_citations(["A#1"], ["A#1", "B#2"]) == []
 

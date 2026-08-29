@@ -40,10 +40,10 @@ from dataclasses import dataclass, field
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
 from typing import Literal
 
-from . import catalog
-from . import prompts
-from .errors import AgentError, Cancelled, OutOfScope, TransientError
-from .llm import json_schema_for
+from ..core import catalog
+from ..core import prompts
+from ..core.errors import AgentError, Cancelled, OutOfScope, TransientError
+from ..core.llm import json_schema_for
 from .session import Turn, render_history
 
 MAX_CHARS = 2000
@@ -127,7 +127,7 @@ def describe_scope(doc_types: list[str] | None = None) -> str:
 
 
 # The text lives in prompts/agents.yaml — see triage/prompts.py for why, and
-# `python -m triage.prompts gate "<question>"` to see a full assembled request.
+# `python -m triage.core.prompts gate "<question>"` to see a full assembled request.
 SYSTEM = prompts.system("gate")
 
 
@@ -207,7 +207,7 @@ class Gate:
     """Guardrails + query transformation as one model call.
 
     `llm` is required and must expose `json(system, user, schema) -> dict` — that is
-    `triage.llm.Claude`, or a fake in tests. There is no rule-based fallback any more:
+    `triage.core.llm.Claude`, or a fake in tests. There is no rule-based fallback any more:
     a fallback that silently produces worse answers is harder to debug than an error, and
     the rules it fell back to were the thing that made this node wrong.
     """

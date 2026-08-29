@@ -14,12 +14,12 @@ import os
 
 import pytest
 
-from triage import db
-from triage.gate import Gate
-from triage.llm import available
+from triage.core import db
+from triage.serve.gate import Gate
+from triage.core.llm import available
 from eval.gate_cases import GUARDRAIL_CASES, CONVERSATION_CASES
 from eval.run_gate import check_turn, outcome
-from triage.session import Session
+from triage.serve.session import Session
 
 live = pytest.mark.skipif(
     os.environ.get("RUN_LIVE_EVAL") != "1" or not available(),
@@ -34,7 +34,7 @@ KNOWN_GAPS: set[str] = set()
 
 @pytest.fixture(scope="module")
 def gate():
-    from triage.llm import Claude
+    from triage.core.llm import Claude
     con = db.connect()
     doc_types = [r[0] for r in con.execute("SELECT DISTINCT doc_type FROM documents")]
     con.close()

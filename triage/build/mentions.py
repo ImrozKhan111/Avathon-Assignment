@@ -34,7 +34,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from . import linker
+from ..core import linker
 
 _WS = re.compile(r"\s+")
 _LEGAL = re.compile(r"\b(inc|llc|ltd|corp|corporation|company|co|plc|gmbh|limited|"
@@ -92,7 +92,7 @@ CREATE INDEX IF NOT EXISTS idx_chunk_entity_type ON chunk_entity(type);
 """
 
 # Only these types have an id to link to. The rest are extracted and stored unlinked, which
-# is a real outcome — see `triage/concepts.py` for how that is derived rather than declared.
+# is a real outcome, not a matcher that needs tuning.
 # What each non-ORG type is grounded to, as (table, column) pairs. ORG is absent because it
 # has a real resolver — many spellings collapse onto one firm and that needs evidence. These
 # do not: a drug name either matches a value in the data or it does not, so the whole of

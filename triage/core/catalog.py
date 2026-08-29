@@ -35,10 +35,11 @@ from __future__ import annotations
 import os
 import re
 
+from triage import ROOT
+
 import yaml
 
-_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                     "catalog", "catalog.yaml")
+_PATH = os.path.join(ROOT, "catalog", "catalog.yaml")
 
 with open(_PATH) as _f:
     _DOC = yaml.safe_load(_f)

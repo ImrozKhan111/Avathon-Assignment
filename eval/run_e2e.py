@@ -11,7 +11,7 @@ from __future__ import annotations
 import sys
 
 from cli import answer
-from triage.session import Session
+from triage.serve.session import Session
 from eval.e2e_cases import E2E_CASES
 from eval.harness import (CaseResult, Report, check, expect_equal, guard, raise_if_blocked,
                           run_report)

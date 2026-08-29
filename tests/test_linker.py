@@ -13,8 +13,8 @@ import math
 
 import pytest
 
-from triage.entities import linker
-from triage.entities.linker import (edit_similarity, initials_of, is_prefix_shorthand,
+from triage.core import linker
+from triage.core.linker import (edit_similarity, initials_of, is_prefix_shorthand,
                                     levenshtein, match_score, resolve, token_idf, weight)
 
 
@@ -209,7 +209,7 @@ def test_clarification_for_an_unmatched_mention_offers_nothing(con):
 # that superset property for each way a match can happen, because a blocking bug does not
 # look like a crash — it looks like a firm that quietly stopped being findable.
 def test_an_exact_token_finds_its_firm(con):
-    from triage.entities.linker import firm_index, _tokens
+    from triage.core.linker import firm_index, _tokens
     idx = firm_index(con)
     cands = set(idx.candidates(_tokens("Hospira")))
     ids = {idx.rows[i][0] for i in cands}
@@ -219,14 +219,14 @@ def test_an_exact_token_finds_its_firm(con):
 def test_a_typo_still_reaches_its_firm_through_trigrams(con):
     """The case tokens alone cannot serve: "hospria" shares no whole token with "hospira",
     so without trigram blocking the fuzzy stage would never see the candidate to score."""
-    from triage.entities.linker import firm_index, _tokens
+    from triage.core.linker import firm_index, _tokens
     idx = firm_index(con)
     ids = {idx.rows[i][0] for i in idx.candidates(_tokens("Hospria"))}
     assert "FIRM-hospira-inc" in ids
 
 
 def test_blocking_scores_a_small_fraction_of_the_corpus(con):
-    from triage.entities.linker import firm_index, _tokens
+    from triage.core.linker import firm_index, _tokens
     idx = firm_index(con)
     n = len(idx.rows)
     for surface in ("Hospira", "Teva", "Fresenius Kabi"):
@@ -234,7 +234,7 @@ def test_blocking_scores_a_small_fraction_of_the_corpus(con):
 
 
 def test_candidate_count_is_bounded_so_cost_does_not_track_corpus_size(con):
-    from triage.entities import linker
+    from triage.core import linker
     idx = linker.firm_index(con)
     # "inc" is in 41% of names — the pathological case blocking has to survive.
     assert len(idx.candidates(["inc"])) <= linker.MAX_CANDIDATES_SCORED
@@ -243,19 +243,19 @@ def test_candidate_count_is_bounded_so_cost_does_not_track_corpus_size(con):
 def test_a_mention_of_only_common_tokens_still_returns_candidates(con):
     """Every token too common to block on must fall back to the least common one rather
     than scanning everything or returning nothing."""
-    from triage.entities.linker import firm_index
+    from triage.core.linker import firm_index
     assert firm_index(con).candidates(["inc"])
 
 
 def test_a_mention_matching_nothing_returns_no_candidates(con):
-    from triage.entities.linker import firm_index
+    from triage.core.linker import firm_index
     assert firm_index(con).candidates(["qqqqzzzz"]) == []
 
 
 def test_blocking_does_not_change_the_verdict(con):
     """Blocking changes how MANY firms are considered, never how one is judged. If this ever
     diverges, the scores in `eval/run_entities.py` stop meaning anything."""
-    from triage.entities.linker import resolve
+    from triage.core.linker import resolve
     for surface, expected in [("Hospira", "FIRM-hospira-inc"),
                               ("Teva", "FIRM-teva-pharmaceuticals"),
                               ("Hospira Lake Forest", "FIRM-hospira-inc-lake-forest")]:
@@ -264,6 +264,6 @@ def test_blocking_does_not_change_the_verdict(con):
 
 
 def test_trigrams_are_padded_so_word_starts_match(con):
-    from triage.entities.linker import trigrams
+    from triage.core.linker import trigrams
     assert "  h" in trigrams("hospira")          # a leading trigram exists at all
     assert len(trigrams("abc")) == 4             # "  a", " ab", "abc", "bc "

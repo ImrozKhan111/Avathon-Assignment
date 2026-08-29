@@ -11,7 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from . import catalog
+from ..core import catalog
 
 # Build the metric enum FROM the catalogue → the type literally cannot hold an unknown metric.
 MetricName = Enum("MetricName", {m: m for m in catalog.metric_names()}, type=str)

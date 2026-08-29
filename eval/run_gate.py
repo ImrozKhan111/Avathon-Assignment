@@ -15,11 +15,11 @@ from __future__ import annotations
 import sys
 from collections import Counter
 
-from triage import db
-from triage.gate import Gate, GuardrailBlocked
-from triage.errors import OutOfScope, TransientError
-from triage.llm import Claude
-from triage.session import Session, SESSION_DB_PATH
+from triage.core import db
+from triage.serve.gate import Gate, GuardrailBlocked
+from triage.core.errors import OutOfScope, TransientError
+from triage.core.llm import Claude
+from triage.serve.session import Session, SESSION_DB_PATH
 from eval.gate_cases import GUARDRAIL_CASES, CONVERSATION_CASES
 
 EVAL_SESSION_DB = ":memory:"          # eval conversations must not pollute real history

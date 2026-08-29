@@ -15,8 +15,8 @@ from __future__ import annotations
 import re
 from collections import deque
 
-from . import catalog
-from .errors import NoJoinPathError, FanoutError, FilterTypeError, SemanticError
+from ..core import catalog
+from ..core.errors import NoJoinPathError, FanoutError, FilterTypeError, SemanticError
 
 
 def _table_of(table_col: str) -> str:

@@ -36,9 +36,11 @@ Forcing it into an entity table is how a graph fills with nodes nobody can query
 from __future__ import annotations
 import json
 import os
+
+from triage import ROOT
 from dataclasses import dataclass, field
 
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = ROOT
 ONTOLOGY_PATH = os.path.join(HERE, "prompts", "ontology.json")
 
 # Proposals seen in at least this many chunks are worth a person's attention. Below it a

@@ -2,7 +2,7 @@
 combine them without needing their scores to be commensurable."""
 import pytest
 
-from triage import retrieval
+from triage.core import retrieval
 
 
 def test_rrf_uses_rank_not_score():

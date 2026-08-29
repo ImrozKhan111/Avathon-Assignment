@@ -9,10 +9,10 @@ reaches the prompt, and the gate never resolves an entity or decomposes the ques
 """
 import pytest
 
-from triage.gate import (Gate, GateResult, GuardrailBlocked, MAX_CHARS,
+from triage.serve.gate import (Gate, GateResult, GuardrailBlocked, MAX_CHARS,
                          build_user_prompt, describe_scope, normalize_text)
-from triage.errors import OutOfScope, TransientError
-from triage.session import Turn
+from triage.core.errors import OutOfScope, TransientError
+from triage.serve.session import Turn
 
 from conftest import FakeGateLLM, gate_response
 
@@ -68,7 +68,7 @@ def test_sql_is_not_a_block_stage_at_all():
     refusable — as scope, because reading-only is a real limit rather than an attack."""
     import pydantic
     import pytest as _pytest
-    from triage.gate import GateOutput
+    from triage.serve.gate import GateOutput
     with _pytest.raises(pydantic.ValidationError):
         GateOutput.model_validate(gate_response(
             blocked=True, block_stage="sql", block_reason="Ask in plain language."))
@@ -200,7 +200,7 @@ def test_prompt_carries_the_scope_description_built_from_the_catalogue(gate, fak
 def test_scope_description_is_generated_from_the_catalogue_not_written_down():
     """Add a metric to `catalog.py` and the gate's notion of "in scope" widens on the next
     call. A hand-written scope paragraph would be a second list to keep in sync."""
-    from triage import catalog
+    from triage.core import catalog
     desc = describe_scope(["supply_agreement"])
     for name, m in catalog.METRICS.items():
         assert name in desc and m["desc"] in desc
@@ -226,7 +226,7 @@ def test_cancelling_a_clarification_is_not_an_out_of_scope_refusal():
     """"Never mind" is a reasonable answer to a question WE asked. Reporting it as
     out-of-scope tells someone their input was wrong when it was exactly right, and the two
     invite different next moves — one a rephrase, the other a fresh question."""
-    from triage.errors import Cancelled
+    from triage.core.errors import Cancelled
     llm = FakeGateLLM(default=gate_response(
         blocked=True, block_stage="cancelled", block_reason="Dropped that one."))
     with pytest.raises(Cancelled) as e:
@@ -236,12 +236,12 @@ def test_cancelling_a_clarification_is_not_an_out_of_scope_refusal():
 
 
 def test_cancelled_is_a_distinct_outcome_from_a_guardrail_block():
-    from triage.errors import Cancelled
+    from triage.core.errors import Cancelled
     assert not issubclass(Cancelled, GuardrailBlocked)
 
 
 def test_the_schema_offers_cancelled_as_a_block_stage():
-    from triage.gate import SCHEMA
+    from triage.serve.gate import SCHEMA
     assert "cancelled" in SCHEMA["properties"]["block_stage"]["enum"]
 
 
@@ -250,8 +250,8 @@ def test_the_system_prompt_comes_from_the_yaml_not_the_code():
     """A prompt is the part of this system most likely to be edited by someone who is not
     editing Python. Buried as a module constant it is findable only by someone who already
     knows the codebase."""
-    from triage import prompts
-    from triage.gate import SYSTEM
+    from triage.core import prompts
+    from triage.serve.gate import SYSTEM
     assert SYSTEM == prompts.system("gate")
 
 
@@ -259,7 +259,7 @@ def test_every_agent_has_a_prompt_and_a_stated_purpose():
     """Asserted as a subset, not an exact set: the roster grows (the extractor and the
     extractor arrived later), and a test that has to be edited every time one is added
     stops being a statement about correctness."""
-    from triage import prompts
+    from triage.core import prompts
     assert {"gate", "planner", "sql", "synth"} <= set(prompts.agents())
     for a in prompts.agents():
         assert prompts.system(a).strip() and prompts.purpose(a).strip(), a
@@ -268,8 +268,8 @@ def test_every_agent_has_a_prompt_and_a_stated_purpose():
 def test_placeholders_are_filled_without_touching_ordinary_braces():
     """`str.format` would choke on `{{table:node_id}}` and on the JSON worked examples, so
     substitution is `$name` — a sigil that appears nowhere in the prompt text."""
-    from triage import prompts
-    from triage.planner import MAX_NODES
+    from triage.core import prompts
+    from triage.serve.planner import MAX_NODES
     assert "${max_nodes}" not in prompts.system("planner")
     assert str(MAX_NODES) in prompts.system("planner")
     assert "{{table:NODE_ID}}" in prompts.system("synth")     # survived intact
@@ -277,7 +277,7 @@ def test_placeholders_are_filled_without_touching_ordinary_braces():
 
 
 def test_an_unknown_agent_fails_loudly():
-    from triage import prompts
+    from triage.core import prompts
     with pytest.raises(KeyError):
         prompts.system("nonexistent")
 
@@ -285,7 +285,7 @@ def test_an_unknown_agent_fails_loudly():
 def test_a_full_request_can_be_reconstructed_for_inspection():
     """When an answer is wrong, the assembled prompt is the first thing worth reading, and
     rebuilding it by hand from four functions is the friction that stops anyone doing it."""
-    from triage import prompts
+    from triage.core import prompts
     sysmsg, user = prompts.assemble("gate", "and what about its recalls")
     assert "GUARDRAILS" in sysmsg
     assert "and what about its recalls" in user and "NEW QUESTION" in user

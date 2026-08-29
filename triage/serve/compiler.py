@@ -7,8 +7,9 @@ built. This is what makes golden tests possible — plan in, exact SQL out — a
 """
 from __future__ import annotations
 
-from . import catalog, semantic
-from .errors import PolicyDenied
+from ..core import catalog
+from . import semantic
+from ..core.errors import PolicyDenied
 
 _OP_SQL = {"=": "=", "!=": "!=", ">": ">", ">=": ">=", "<": "<", "<=": "<=", "like": "LIKE"}
 

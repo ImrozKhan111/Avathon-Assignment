@@ -10,7 +10,7 @@ therefore never be broken by an upstream data change or an outage.
 import os
 import pytest
 
-from triage import db, retrieval
+from triage.core import db, retrieval
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -47,7 +47,7 @@ def norm_sql(s: str) -> str:
 
 # ---------------------------------------------------------------- the gate's model seam
 class FakeGateLLM:
-    """Stands in for `triage.llm.Claude` so the gate is testable without a key.
+    """Stands in for `triage.core.llm.Claude` so the gate is testable without a key.
 
     The gate is now a single model call, which means its tests are about the CONTRACT
     around that call — what happens to a refusal, to empty output, to a transport failure,
@@ -139,13 +139,13 @@ def fake_llm():
 
 @pytest.fixture()
 def gate(fake_llm):
-    from triage.gate import Gate
+    from triage.serve.gate import Gate
     return Gate(fake_llm, doc_types=["supply_agreement", "risk_factors"])
 
 
 @pytest.fixture()
 def session(tmp_path):
-    from triage.session import Session
+    from triage.serve.session import Session
     s = Session(path=str(tmp_path / "sessions.db"))
     yield s
     s.close()

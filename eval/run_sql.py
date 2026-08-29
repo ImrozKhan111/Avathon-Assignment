@@ -6,10 +6,10 @@
 from __future__ import annotations
 import sys
 
-from triage import db
-from triage.errors import CapabilityGap, MalformedPlanError, SemanticError
-from triage.llm import Claude
-from triage.sql_agent import SQLAgent
+from triage.core import db
+from triage.core.errors import CapabilityGap, MalformedPlanError, SemanticError
+from triage.core.llm import Claude
+from triage.serve.sql_agent import SQLAgent
 from eval.harness import (CaseResult, Report, check, expect_absent, expect_subset, guard,
                           raise_if_blocked, run_report)
 from eval.sql_cases import SQL_CASES

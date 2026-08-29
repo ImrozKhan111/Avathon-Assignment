@@ -27,8 +27,8 @@ import re
 import sqlite3
 import datetime as dt
 
-from triage.entities import normalize as nz
-from triage.entities.resolver import NameResolver, split_parent, words
+from triage.build import normalize as nz
+from triage.build.resolver import NameResolver, split_parent, words
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCES = os.path.join(HERE, "sources")
@@ -196,7 +196,7 @@ def _load(name: str) -> list[dict]:
 # ----------------------------------------------------------------- firm resolution
 def resolve_firms(shortages, recalls, products) -> tuple[dict, list[dict]]:
     """Cluster every observed firm surface form into firms. No curated lists anywhere —
-    see `triage/entities/resolver.py` for why frequency, not a hand-written suffix list, is
+    see `triage/build/resolver.py` for why frequency, not a hand-written suffix list, is
     the right instrument.
 
     Resolving once, centrally, over ALL feeds at once is the point: if each table normalised
@@ -291,7 +291,7 @@ def chunk_document(text: str, doc_type: str,
     of enclosing sections, so a retrieved passage can say where in the agreement it sits
     rather than only which file it came from.
     """
-    from triage import doctree
+    from triage.build import doctree
 
     nodes = doctree.parse(text)
     blocks = doctree.blocks(nodes)
@@ -547,7 +547,7 @@ def main() -> None:
     # The BM25 index is half of retrieval, and nothing in the build was creating it — it
     # existed only because tests/conftest.py made one. A clean clone that ran ingest and then
     # asked a question got the dense half alone, silently.
-    from triage import retrieval
+    from triage.core import retrieval
     n_fts = retrieval.build_fts(con)
 
     print(f"DB -> {os.path.relpath(DB_PATH)}")

@@ -13,8 +13,8 @@ import sqlite3
 
 import pytest
 
-from triage.entities import mentions
-from triage.entities.mentions import LinkedMention, link, normalise
+from triage.build import mentions
+from triage.build.mentions import LinkedMention, link, normalise
 
 
 @pytest.fixture()

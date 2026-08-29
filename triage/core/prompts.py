@@ -12,9 +12,9 @@ and none of that can live in a static file. Splitting one prompt across a file A
 would be worse than either, so the split is at the seam that already exists: static
 instructions here, dynamic evidence assembled in each agent.
 
-    python -m triage.prompts                       list the agents
-    python -m triage.prompts gate                  the system prompt as sent
-    python -m triage.prompts gate "why the delay"  the FULL request, system and user
+    python -m triage.core.prompts                       list the agents
+    python -m triage.core.prompts gate                  the system prompt as sent
+    python -m triage.core.prompts gate "why the delay"  the FULL request, system and user
 
 That last form is the point. Reading the system prompt tells you what the model was told in
 general; it does not tell you what it saw for one question. When an answer is wrong, the
@@ -23,12 +23,14 @@ functions is exactly the friction that stops anyone doing it.
 """
 from __future__ import annotations
 import os
+
+from triage import ROOT
 import sys
 from string import Template
 
 import yaml
 
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = ROOT
 PROMPTS_PATH = os.path.join(HERE, "prompts", "agents.yaml")
 
 _cache: dict | None = None
@@ -75,17 +77,17 @@ def assemble(agent: str, question: str) -> tuple[str, str]:
     """
     sysmsg = system(agent)
     if agent == "gate":
-        from .gate import build_user_prompt, describe_scope
+        from ..serve.gate import build_user_prompt, describe_scope
         return sysmsg, build_user_prompt(question, [], describe_scope())
     if agent == "planner":
-        from .planner import build_user_prompt
+        from ..serve.planner import build_user_prompt
         return sysmsg, build_user_prompt(question, [])
     if agent == "sql":
-        from .sql_agent import build_user_prompt
+        from ..serve.sql_agent import build_user_prompt
         user, _slice = build_user_prompt(question, [("FIRM-example", "Example Corp")])
         return sysmsg, user
     if agent == "synth":
-        from .synthesizer import build_user_prompt
+        from ..serve.synthesizer import build_user_prompt
         return sysmsg, build_user_prompt(
             question, {"example_node": [{"firm": "Example Corp", "shortage_count": 42}]},
             [{"chunk_id": "CONTRACT-0001#007", "registrant": "Example Corp",
@@ -98,7 +100,7 @@ def main(argv: list[str]) -> int:
         print("agents:\n")
         for name in agents():
             print(f"  {name:<10}{purpose(name)}")
-        print(f"\n  python -m triage.prompts <agent> [question]")
+        print(f"\n  python -m triage.core.prompts <agent> [question]")
         return 0
     agent = argv[1]
     if len(argv) == 2:

@@ -24,12 +24,14 @@ destroyed by rebuilding the corpus.
 from __future__ import annotations
 import json
 import os
+
+from triage import ROOT
 import sqlite3
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = ROOT
 SESSION_DB_PATH = os.path.join(HERE, "data", "sessions.db")
 
 # How many prior turns the gate is shown. Long enough that an entity introduced a few

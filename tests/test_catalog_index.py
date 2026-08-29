@@ -13,8 +13,8 @@ combinations in the resulting catalogue are illegal.
 """
 import pytest
 
-from triage import catalog
-from triage.catalog_index import (ALWAYS, CatalogueIndex, build_entries, reachable_tables,
+from triage.core import catalog
+from triage.serve.catalog_index import (ALWAYS, CatalogueIndex, build_entries, reachable_tables,
                                   render)
 
 
@@ -145,7 +145,7 @@ def test_a_column_is_findable_by_the_values_inside_it():
     """The whole point of profiling. `classification` is not a word anyone uses; `Class I` is,
     and it lives in the data rather than in `catalog.py`. Matching on identifiers alone can
     only serve questions already phrased in schema vocabulary."""
-    from triage.catalog_index import profile_text
+    from triage.serve.catalog_index import profile_text
     assert "Class I" in profile_text("recalls.classification")
     assert "Injection" in profile_text("shortages.dosage_form")
 
@@ -154,7 +154,7 @@ def test_the_index_works_with_no_profile_at_all():
     """A clean clone can index the catalogue before anything is built. Missing profile data
     degrades REACH — it must never break correctness, so this asserts the fallback rather
     than assuming it."""
-    import triage.catalog_index as ci
+    import triage.serve.catalog_index as ci
     saved = ci._PROFILE
     try:
         ci._PROFILE = {"tables": {}}
@@ -170,7 +170,7 @@ def test_the_index_works_with_no_profile_at_all():
 def test_profiled_text_never_leaks_free_text_columns():
     """A sample of `reason_for_recall` is a paragraph. Indexing one would swamp every other
     entry's term weights, so free-text columns are profiled without values by design."""
-    from triage.catalog_index import profile_text
+    from triage.serve.catalog_index import profile_text
     assert len(profile_text("recalls.reason_for_recall").split()) < 25
 
 
@@ -178,7 +178,7 @@ def test_dense_retrieval_is_a_seam_that_is_off_by_default():
     """Off because it was measured, not because it is unfinished: LSA learns co-occurrence
     from the corpus it is given, and 126 short entries cannot teach it that `injectable`
     means `Injection`. The fusion stays wired so a real embedder is a constructor argument."""
-    import triage.catalog_index as ci
+    import triage.serve.catalog_index as ci
     assert ci.DENSE_WEIGHT == 0.0
     idx = ci.CatalogueIndex(stuff_below=0)
     assert idx.rank_hybrid("recalls by classification"), "sparse-only must still rank"
@@ -234,8 +234,8 @@ def test_the_coarse_stage_is_what_makes_a_wide_catalogue_fit(monkeypatch):
     """The whole point, measured rather than asserted. Today's six tables barely exercise
     this — at 100 tables and ~1,700 columns the full catalogue is ~23k tokens on EVERY call,
     and naming the subject cuts it by roughly 80%."""
-    import triage.catalog_index as ci
-    from triage import catalog
+    import triage.serve.catalog_index as ci
+    from triage.core import catalog
 
     tables = dict(catalog.TABLES)
     dims, filts, roles = dict(catalog.DIMENSIONS), dict(catalog.FILTERS), dict(catalog.ROLES)

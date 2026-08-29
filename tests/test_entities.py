@@ -15,8 +15,8 @@ import os
 
 import pytest
 
-from triage.entities import normalize as nz
-from triage.entities.resolver import NameResolver, split_parent, words
+from triage.build import normalize as nz
+from triage.build.resolver import NameResolver, split_parent, words
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -110,7 +110,7 @@ def test_a_firm_is_findable_by_the_name_people_actually_write(con):
     """No feed writes the bare name people use — every observed surface carries a legal
     suffix — so "Hospira" matches no row by string lookup. The derived match tokens are what
     make it findable."""
-    from triage.entities import linker
+    from triage.core import linker
     for mention, expected in [("Hospira", "FIRM-hospira-inc"),
                               ("Fresenius Kabi", "FIRM-fresenius-kabi-usa-llc")]:
         m = linker.resolve_one(con, mention)
@@ -130,7 +130,7 @@ def test_an_ordinary_word_that_is_also_a_firm_still_resolves_in_isolation(con):
     extractor types them, so the word only reaches the linker when something upstream decided
     it names a company. The guard is now a typing decision, which is the right place for it.
     """
-    from triage.entities import linker
+    from triage.core import linker
     m = linker.resolve_one(con, "contract")
     assert m.status == "resolved"
     assert m.best.firm_id.startswith("FIRM-contract-pharmaceuticals")
@@ -181,7 +181,7 @@ def test_no_hand_curated_vocabularies_in_entity_code():
     The check is deliberately about ORG vocabularies. Identifier FORMATS (an NDC is
     `\\d{4,5}-\\d{3,4}`) are specifications, not curated entities, and are expected here.
     """
-    for mod in ("triage/entities/normalize.py", "triage/entities/resolver.py"):
+    for mod in ("triage/build/normalize.py", "triage/build/resolver.py"):
         src = open(os.path.join(HERE, mod)).read()
         lowered = src.lower()
         # a suffix list shows up as several legal forms quoted near each other
@@ -193,7 +193,7 @@ def test_every_table_has_a_description():
     """The planner's account of what the SQL executor can answer is generated from these.
     A table without one is a subject area the planner cannot route to — which is exactly how
     the `chunks` grain ended up invisible to it while having a working metric."""
-    from triage import catalog
+    from triage.core import catalog
     assert set(catalog.TABLE_DESC) == set(catalog.TABLES)
     for name, desc in catalog.TABLE_DESC.items():
         assert desc.strip(), name

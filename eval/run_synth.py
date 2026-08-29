@@ -7,8 +7,8 @@ from __future__ import annotations
 import re
 import sys
 
-from triage.llm import Claude
-from triage.synthesizer import Synthesizer, TABLE_REF, CITE_REF
+from triage.core.llm import Claude
+from triage.serve.synthesizer import Synthesizer, TABLE_REF, CITE_REF
 from eval.harness import CaseResult, Report, check, guard, raise_if_blocked, run_report
 from eval.synth_cases import SYNTH_CASES
 

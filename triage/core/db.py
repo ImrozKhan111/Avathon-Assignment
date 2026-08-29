@@ -1,11 +1,13 @@
 """SQLite access — connection, query, and the EXPLAIN dry-run (validation layer 4)."""
 from __future__ import annotations
 import os
+
+from triage import ROOT
 import sqlite3
 
 from .errors import AgentError
 
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = ROOT
 DB_PATH = os.path.join(HERE, "data", "supply_qa.db")
 
 

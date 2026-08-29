@@ -47,10 +47,12 @@ import json
 import math
 import os
 import re
+
+from triage import ROOT
 from dataclasses import dataclass, field
 
-from . import catalog
-from .retrieval import rrf
+from ..core import catalog
+from ..core.retrieval import rrf
 from .text import tokens as _stemmed
 
 # Below this many entries, slicing is not worth its own failure mode: the whole catalogue is
@@ -166,8 +168,7 @@ def profile() -> dict:
     """
     global _PROFILE
     if _PROFILE is None:
-        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                            "data", "catalog_profile.json")
+        path = os.path.join(ROOT, "data", "catalog_profile.json")
         try:
             with open(path) as f:
                 _PROFILE = json.load(f)
@@ -308,7 +309,7 @@ class CatalogueIndex:
         is here so that swapping it in is a constructor argument rather than a rewrite.
         """
         if self._lsa is None:
-            from .retrieval import LsaIndex
+            from ..core.retrieval import LsaIndex
             texts = [e.text for e in self.entries]
             self._lsa = LsaIndex.build([e.name for e in self.entries], texts)
         return self._lsa

@@ -28,9 +28,9 @@ import re
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from . import semantic
-from . import prompts
-from .errors import TransientError
-from .llm import json_schema_for
+from ..core import prompts
+from ..core.errors import TransientError
+from ..core.llm import json_schema_for
 
 TABLE_REF = re.compile(r"\{\{table:([A-Za-z0-9_\-]+)\}\}")
 CITE_REF = re.compile(r"\[([A-Za-z0-9_\-#\.]+)\]")
@@ -51,7 +51,7 @@ class Answer(BaseModel):
 SCHEMA = json_schema_for(Answer)
 
 # The text lives in prompts/agents.yaml — see triage/prompts.py for why, and
-# `python -m triage.prompts synth "<question>"` to see a full assembled request.
+# `python -m triage.core.prompts synth "<question>"` to see a full assembled request.
 SYSTEM = prompts.system("synth")
 
 

@@ -28,7 +28,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from cli import answer
-from triage.session import Session, SESSION_DB_PATH
+from triage.serve.session import Session, SESSION_DB_PATH
 
 PAGE = """<!doctype html>
 <html><head><meta charset="utf-8"><title>Supply Q&amp;A</title>

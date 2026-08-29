@@ -61,9 +61,9 @@ def main() -> int:
     ingest.main()
 
     from data import profile_catalog
-    from triage import db, graph
-    from triage.entities import mentions
-    from triage.extract import Cache, Extraction, Extractor, split_known
+    from triage.core import db, graph
+    from triage.build import mentions
+    from triage.build.extract import Cache, Extraction, Extractor, split_known
 
     con = db.connect()
     chunks = [(r[0], r[1], r[2]) for r in con.execute(
@@ -72,8 +72,8 @@ def main() -> int:
     cache = Cache().load()
 
     # 1. Anything the cache already holds for this exact chunk text.
-    from triage.extract import cache_key
-    from triage.llm import available, model_name
+    from triage.build.extract import cache_key
+    from triage.core.llm import available, model_name
     model = model_name("extractor")
     have = {cid for cid, text, _dt in chunks if cache.get(cache_key(text, model))}
     missing = [(cid, t, dt) for cid, t, dt in chunks if cid not in have]
@@ -112,7 +112,7 @@ def main() -> int:
 
     # 3. Only now, and only if there is a key, does anything cost money.
     if missing and available():
-        from triage.llm import Claude
+        from triage.core.llm import Claude
         ex = Extractor(Claude(node="extractor"), cache, concurrency=8)
         results.update(ex.run(missing))
         print(f"  extracted  {ex.stats}")

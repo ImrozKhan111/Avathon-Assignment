@@ -8,7 +8,7 @@ it is that no figure in the output passed through a model at all.
 """
 import pytest
 
-from triage.synthesizer import Answer, Synthesizer, render_table, substitute
+from triage.serve.synthesizer import Answer, Synthesizer, render_table, substitute
 
 from conftest import ScriptedLLM
 
@@ -120,14 +120,14 @@ def test_an_empty_result_set_is_stated_not_invented():
 
 
 def test_transport_failure_is_transient():
-    from triage.errors import TransientError
+    from triage.core.errors import TransientError
     llm = ScriptedLLM(raises=RuntimeError("connection reset"))
     with pytest.raises(TransientError):
         Synthesizer(llm).run("q", {"a": ROWS}, [])
 
 
 def test_malformed_synthesis_output_is_transient_not_a_silent_empty_answer():
-    from triage.errors import TransientError
+    from triage.core.errors import TransientError
     llm = ScriptedLLM({"answer": "x"})            # missing required fields
     with pytest.raises(TransientError):
         Synthesizer(llm).run("q", {"a": ROWS}, [])

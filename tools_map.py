@@ -9,13 +9,22 @@ BUILD_ENTRY = [f"data/{f}" for f in sorted(os.listdir(os.path.join(ROOT, "data")
                if f.endswith(".py") and f != "__init__.py"]
 
 
+PACKAGES = ("triage/core", "triage/serve", "triage/build")
+
+
 def _modules() -> dict[str, str]:
     out = {}
-    for pkg in ("triage", "triage/entities"):
+    for pkg in PACKAGES:
         for f in sorted(os.listdir(os.path.join(ROOT, pkg))):
             if f.endswith(".py") and f != "__init__.py":
                 out[f[:-3]] = f"{pkg}/{f}"
     return out
+
+
+def declared_package(module: str, paths: dict[str, str]) -> str:
+    """Which package a module SITS in, as opposed to where the import graph says it belongs.
+    The two must agree — that is the point of having moved them."""
+    return paths[module].split("/")[1]
 
 
 def _imports(path: str, known: set[str]) -> set[str]:
@@ -39,7 +48,7 @@ def _imports(path: str, known: set[str]) -> set[str]:
 
 
 # The one edge that is not a dependency. `prompts` imports the four agents inside its
-# `python -m triage.prompts <agent>` demo branch, while every one of those agents imports
+# `python -m triage.core.prompts <agent>` demo branch, while every one of those agents imports
 # `prompts` for its system text. Counted, that back-edge makes prompts look like it depends
 # on what depends on IT, and drags the whole online path into the build's closure — the build
 # reaches `prompts` through `llm`, and would then appear to use the synthesizer.

@@ -6,8 +6,8 @@
 from __future__ import annotations
 import sys
 
-from triage import db, retrieval
-from triage.docs_agent import DocsAgent, _identifying
+from triage.core import db, retrieval
+from triage.serve.docs_agent import DocsAgent, _identifying
 from eval.docs_cases import DOCS_CASES
 from eval.harness import CaseResult, Report, check, expect_subset, guard, run_report
 

@@ -12,8 +12,8 @@ from __future__ import annotations
 import sys
 from collections import Counter
 
-from triage import db
-from triage.entities import linker
+from triage.core import db
+from triage.core import linker
 from eval.entity_cases import ENTITY_CASES
 
 

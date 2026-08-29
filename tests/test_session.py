@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from triage.session import HISTORY_TURNS, Session, Turn, connect, render_history
+from triage.serve.session import HISTORY_TURNS, Session, Turn, connect, render_history
 
 
 def test_a_turn_survives_a_new_process(tmp_path):

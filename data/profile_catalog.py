@@ -27,7 +27,7 @@ import json
 import os
 import sys
 
-from triage import catalog, db
+from triage.core import catalog, db
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "catalog_profile.json")

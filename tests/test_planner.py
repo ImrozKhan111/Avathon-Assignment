@@ -7,8 +7,8 @@ is a measurement and lives in the eval.
 """
 import pytest
 
-from triage.planner import MAX_NODES, Planner, PlanNode, QueryDAG, topological_order
-from triage.errors import PlanningError, TransientError
+from triage.serve.planner import MAX_NODES, Planner, PlanNode, QueryDAG, topological_order
+from triage.core.errors import PlanningError, TransientError
 
 from conftest import ScriptedLLM, dag_response
 
@@ -136,8 +136,8 @@ def test_transport_failure_is_transient():
 def test_every_subject_with_a_metric_reaches_the_planner():
     """The drift that actually happened. A grain the planner has not heard of is a whole
     class of question it has no reason to route to SQL."""
-    from triage import catalog
-    from triage.planner import describe_executors
+    from triage.core import catalog
+    from triage.serve.planner import describe_executors
     text = describe_executors()
     for grain in {m["grain"] for m in catalog.METRICS.values()}:
         assert grain in text, grain
@@ -145,15 +145,15 @@ def test_every_subject_with_a_metric_reaches_the_planner():
 
 def test_each_subject_is_described_not_just_named():
     """A bare table name tells the planner nothing about what questions it answers."""
-    from triage import catalog
-    from triage.planner import describe_executors
+    from triage.core import catalog
+    from triage.serve.planner import describe_executors
     text = describe_executors()
     for desc in catalog.TABLE_DESC.values():
         assert desc in text
 
 
 def test_doc_types_come_from_the_corpus_not_a_constant(con):
-    from triage.planner import describe_executors
+    from triage.serve.planner import describe_executors
     types = [r[0] for r in con.execute("SELECT DISTINCT doc_type FROM documents")]
     text = describe_executors(types)
     for t in types:
@@ -164,8 +164,8 @@ def test_the_boundary_names_no_measures_or_columns():
     """The prompt tells the planner "do not choose measures, columns or filters" two
     paragraphs later. Listing all 19 metric names above that contradicts it — and stops
     scaling, since subjects grow with TABLES while measure names grow with metrics."""
-    from triage import catalog
-    from triage.planner import describe_executors
+    from triage.core import catalog
+    from triage.serve.planner import describe_executors
     text = describe_executors()
     named = [m for m in catalog.METRICS if m in text]
     assert not named, f"measure names leaked into the planner's boundary: {named}"
@@ -174,7 +174,7 @@ def test_the_boundary_names_no_measures_or_columns():
 
 def test_measure_kinds_are_read_off_the_sql_not_listed():
     """So a new KIND of metric (a median, say) shows up without anyone editing prose."""
-    from triage.planner import describe_executors
+    from triage.serve.planner import describe_executors
     text = describe_executors()
     for kind in ("counts", "averages", "rates"):
         assert kind in text
@@ -183,7 +183,7 @@ def test_measure_kinds_are_read_off_the_sql_not_listed():
 def test_the_boundary_states_what_each_executor_cannot_do():
     """The one part that stays hand-written, because it is a fact about each executor's
     nature rather than its contents — and it is what makes routing decidable."""
-    from triage.planner import describe_executors
+    from triage.serve.planner import describe_executors
     text = describe_executors()
     assert "CANNOT read or quote document text" in text
     assert "CANNOT count or aggregate" in text
@@ -191,15 +191,15 @@ def test_the_boundary_states_what_each_executor_cannot_do():
 
 def test_the_boundary_grows_with_tables_not_with_metrics():
     """The scaling property. At 300 metrics the description must not be 300 lines long."""
-    from triage import catalog
-    from triage.planner import describe_executors
+    from triage.core import catalog
+    from triage.serve.planner import describe_executors
     lines = describe_executors().count("\n")
     assert lines < len(catalog.TABLES) + 20
 
 
 def test_the_planner_prompt_is_assembled_from_the_yaml_placeholder():
-    from triage import prompts
-    from triage.planner import SYSTEM, describe_executors
+    from triage.core import prompts
+    from triage.serve.planner import SYSTEM, describe_executors
     assert "${executors}" in prompts.load()["planner"]["system"]
     assert describe_executors() in SYSTEM
 
@@ -209,7 +209,7 @@ def test_a_node_may_name_several_subjects():
     """One node can legitimately span tables — "shortages and recalls by firm" is one
     question — so subjects is a list, and narrowing to whichever came first would cost the
     answer."""
-    from triage.planner import PlanNode
+    from triage.serve.planner import PlanNode
     n = PlanNode(id="a", kind="sql", question="shortages and recalls by firm",
                  depends_on=[], subjects=["shortages", "recalls"])
     assert n.subjects == ["shortages", "recalls"]
@@ -220,7 +220,7 @@ def test_subjects_must_be_real_tables():
     is a validation error, not a silently ignored field."""
     import pytest
     from pydantic import ValidationError
-    from triage.planner import PlanNode
+    from triage.serve.planner import PlanNode
     with pytest.raises(ValidationError):
         PlanNode(id="a", kind="sql", question="q", depends_on=[], subjects=["invoices"])
 
@@ -228,14 +228,14 @@ def test_subjects_must_be_real_tables():
 def test_subjects_default_to_empty_which_means_do_not_narrow():
     """A planner that is unsure must be able to say so. Empty is the safe answer, because a
     subject left out is a column the executor may never see."""
-    from triage.planner import PlanNode
+    from triage.serve.planner import PlanNode
     assert PlanNode(id="a", kind="sql", question="q", depends_on=[]).subjects == []
 
 
 def test_the_planner_prompt_asks_for_subjects_but_not_columns():
     """The planner has always been shown table subjects; naming them is inside what it already
     knows. Column definitions are not, and letting them in would start it writing plans."""
-    from triage import prompts
+    from triage.core import prompts
     s = prompts.system("planner")
     assert "SUBJECTS" in s
     assert "Tables, never columns" in s
@@ -245,7 +245,7 @@ def test_a_node_carries_only_the_mentions_it_concerns():
     """Decomposition splits a question; the mentions have to split with it. Otherwise both
     halves of a two-entity question receive both entities and each executor has to infer
     which is its own."""
-    from triage.planner import PlanNode
+    from triage.serve.planner import PlanNode
     n = PlanNode(id="a", kind="sql", question="how many recalls does Hospira have",
                  depends_on=[], mentions=["Hospira"])
     assert n.mentions == ["Hospira"]
@@ -253,14 +253,14 @@ def test_a_node_carries_only_the_mentions_it_concerns():
 
 def test_mentions_default_to_empty_for_a_node_that_inherits_from_an_edge():
     """"what do THOSE firms' contracts say" names nobody — the upstream rows carry them."""
-    from triage.planner import PlanNode
+    from triage.serve.planner import PlanNode
     assert PlanNode(id="a", kind="docs", question="their contracts", depends_on=["x"]).mentions == []
 
 
 def test_the_planner_prompt_asks_for_mentions_without_resolving_them():
     """Resolution stays in one place. The planner copies surfaces across; the linker maps
     them to ids, and a planner that started correcting names would be a second linker."""
-    from triage import prompts
+    from triage.core import prompts
     s = prompts.system("planner")
     assert "MENTIONS" in s
     assert "never resolved" in s

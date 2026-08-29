@@ -39,9 +39,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
 
-from .errors import PlanningError, TransientError
-from . import catalog, prompts
-from .llm import json_schema_for
+from ..core.errors import PlanningError, TransientError
+from ..core import catalog, prompts
+from ..core.llm import json_schema_for
 
 MAX_NODES = 6
 
@@ -213,7 +213,7 @@ def topological_order(nodes: list[PlanNode]) -> list[PlanNode] | None:
 SCHEMA = json_schema_for(QueryDAG)
 
 # The text lives in prompts/agents.yaml — see triage/prompts.py for why, and
-# `python -m triage.prompts planner "<question>"` to see a full assembled request.
+# `python -m triage.core.prompts planner "<question>"` to see a full assembled request.
 def system_prompt(doc_types: list[str] | None = None) -> str:
     return prompts.system("planner", executors=describe_executors(doc_types))
 
@@ -238,7 +238,7 @@ def build_user_prompt(question: str, mentions: list[str], feedback: str | None =
 
 
 class Planner:
-    """`llm` must expose `json(system, user, schema) -> dict` — `triage.llm.Claude`, or a
+    """`llm` must expose `json(system, user, schema) -> dict` — `triage.core.llm.Claude`, or a
     fake in tests."""
 
     def __init__(self, llm, doc_types: list[str] | None = None, effort: str | None = None):

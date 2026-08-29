@@ -9,10 +9,10 @@ import time
 
 import pytest
 
-from triage.executor import (Executor, entity_scope, render_rows,
+from triage.serve.executor import (Executor, entity_scope, render_rows,
                              upstream_facts, MAX_HANDOFF_VALUES)
-from triage.planner import QueryDAG
-from triage.errors import SemanticError
+from triage.serve.planner import QueryDAG
+from triage.core.errors import SemanticError
 
 from conftest import dag_response
 
@@ -260,7 +260,7 @@ def test_each_node_is_scoped_to_the_entities_it_names():
     Teva's contract say" received both firms, and each executor had to infer which was its
     own from the question text. It usually managed; when it did not, the failure was a
     confident answer about the wrong company."""
-    from triage.executor import scope_to_mentions
+    from triage.serve.executor import scope_to_mentions
     resolved = [("FIRM-hospira", "Hospira"), ("FIRM-teva", "Teva")]
     assert scope_to_mentions(resolved, ["Hospira"]) == [("FIRM-hospira", "Hospira")]
     assert scope_to_mentions(resolved, ["Teva"]) == [("FIRM-teva", "Teva")]
@@ -271,13 +271,13 @@ def test_a_node_naming_nobody_keeps_the_whole_resolution():
     """Empty mentions means the node inherits from its upstream edge or concerns no entity.
     Narrowing to nothing would strip scope from every node a planner forgot to tag, which is
     a worse failure than passing one entity too many."""
-    from triage.executor import scope_to_mentions
+    from triage.serve.executor import scope_to_mentions
     resolved = [("FIRM-hospira", "Hospira")]
     assert scope_to_mentions(resolved, []) == resolved
 
 
 def test_a_mention_that_resolved_to_nothing_does_not_empty_the_scope():
-    from triage.executor import scope_to_mentions
+    from triage.serve.executor import scope_to_mentions
     resolved = [("FIRM-hospira", "Hospira")]
     assert scope_to_mentions(resolved, ["Acme Pharma"]) == resolved
 

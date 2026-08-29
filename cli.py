@@ -35,17 +35,17 @@ from __future__ import annotations
 import sys
 import json
 
-from triage import db, retrieval
-from triage.docs_agent import DocsAgent
-from triage.entities import linker
-from triage.executor import Executor
-from triage.gate import Gate
-from triage.llm import Claude
-from triage.planner import Planner
-from triage.sql_agent import SQLAgent
-from triage.synthesizer import Synthesizer
-from triage.errors import AgentError, ClarificationNeeded
-from triage.session import Session
+from triage.core import db, retrieval
+from triage.serve.docs_agent import DocsAgent
+from triage.core import linker
+from triage.serve.executor import Executor
+from triage.serve.gate import Gate
+from triage.core.llm import Claude
+from triage.serve.planner import Planner
+from triage.serve.sql_agent import SQLAgent
+from triage.serve.synthesizer import Synthesizer
+from triage.core.errors import AgentError, ClarificationNeeded
+from triage.serve.session import Session
 
 _retriever = None
 

@@ -29,21 +29,24 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+
+from triage import ROOT
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
-from . import ontology, prompts
-from .llm import json_schema_for
+from . import ontology
+from ..core import prompts
+from ..core.llm import json_schema_for
 
 # Bumping this invalidates every cached extraction, which is what should happen when the
 # instructions change: a cache keyed only on text would keep serving results produced by a
 # prompt that no longer exists.
 PROMPT_VERSION = "v1"
 
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = ROOT
 CACHE_PATH = os.path.join(HERE, "data", "extractions.json")
 MAX_CONCURRENCY = 4
 # Flush the cache every N new results. Saving only at the end means a run killed at chunk
