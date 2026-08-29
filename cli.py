@@ -298,7 +298,8 @@ def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
         # NODE 5 — synthesis. The model chooses what to say; every figure is substituted
         # from executor state, so no number in the answer has passed through a model.
         synth = Synthesizer(Claude(node="synth", trace_id=qid)).run(
-            gated.question, tables, citations, etrace["failures"], con=con)
+            gated.question, tables, citations, etrace["failures"], con=con,
+            resolved=resolution.resolved())
         trace["stage"].append({"node": "synthesizer", **synth["trace"]})
 
         out = {"ok": True, "answer": synth["answer"], "tables": tables,

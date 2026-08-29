@@ -222,6 +222,43 @@ def partial_year_caveat(con, tables: dict) -> str:
             f"and is not comparable with the full years beside it.")
 
 
+def related_entity_caveat(con, resolved: list) -> str:
+    """A note when the firm answered about has RELATED entities carrying their own rows.
+
+    "How many recalls does Pfizer have" resolved to PFIZER, INC — correctly, at an exact
+    match — and returned 123. But Hospira is recorded as "a Pfizer Company" with
+    `parent = Pfizer`, and holds 161 recalls and 195 shortages of its own. The answer was
+    precise about a legal entity and wrong for anyone asking about Pfizer as a supplier.
+
+    Which reading is right depends on the question, and the system cannot know: a regulatory
+    filing is about the entity, a procurement decision about the group. So it says which one
+    it used and what the other would add, rather than silently picking.
+
+    Uses the DECLARED `parent` column, not a name-similarity guess — the feeds publish it,
+    and only 7 firms have one, so this fires rarely and means something when it does.
+    """
+    if not resolved:
+        return ""
+    notes = []
+    for firm_id, surface in resolved:
+        row = con.execute("SELECT name FROM firms WHERE firm_id = ?", (firm_id,)).fetchone()
+        if not row:
+            continue
+        kids = con.execute(
+            """SELECT f.name,
+                      (SELECT COUNT(*) FROM recalls r WHERE r.firm_id = f.firm_id),
+                      (SELECT COUNT(*) FROM shortages s WHERE s.firm_id = f.firm_id)
+               FROM firms f WHERE f.parent IS NOT NULL AND f.firm_id != ?
+                 AND lower(f.parent) = lower(?)""", (firm_id, surface)).fetchall()
+        kids = [k for k in kids if (k[1] + k[2]) > 0]
+        if not kids:
+            continue
+        listed = "; ".join(f"{n} ({r} recalls, {s} shortages)" for n, r, s in kids[:3])
+        notes.append(f"The figures are for {row[0]} alone. {surface} also owns "
+                     f"{listed}, counted separately here.")
+    return ("\n\nNote on company structure: " + " ".join(notes)) if notes else ""
+
+
 class Synthesizer:
     """`llm` must expose `json(system, user, schema) -> dict`."""
 
@@ -230,7 +267,7 @@ class Synthesizer:
         self.effort = effort
 
     def run(self, question: str, tables: dict[str, list[dict]], citations: list[dict],
-            failures: dict | None = None, con=None) -> dict:
+            failures: dict | None = None, con=None, resolved: list | None = None) -> dict:
         user = build_user_prompt(question, tables, citations, failures)
         try:
             raw = self.llm.json(SYSTEM, user, SCHEMA, effort=self.effort)
@@ -257,7 +294,9 @@ class Synthesizer:
         # the model that wrote the prose above it.
         if con is not None:
             for name, note in (("temporal_caveat", temporal_caveat(con, tables, citations)),
-                               ("partial_year_caveat", partial_year_caveat(con, tables))):
+                               ("partial_year_caveat", partial_year_caveat(con, tables)),
+                               ("related_entity_caveat",
+                                related_entity_caveat(con, resolved or []))):
                 if note:
                     text += note
                     report[name] = True

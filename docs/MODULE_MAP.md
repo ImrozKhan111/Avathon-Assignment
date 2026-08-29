@@ -47,6 +47,7 @@ Two entry points define the split: `cli.py` (a question) and `data/build.py`
 
 ## data/ — the build's own steps
 
+- `data/audit.py` — Does the data actually support the questions this system claims to answer?
 - `data/build.py` — The whole offline build, in one command.
 - `data/fetch_docs.py` — The unstructured half — real documents, fetched and cached as plain text.
 - `data/fetch_fda.py` — openFDA ingest — the structured half, pulled from real FDA endpoints and cached to disk.

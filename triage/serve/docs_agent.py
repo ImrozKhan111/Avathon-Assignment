@@ -45,6 +45,14 @@ class DocsAgent:
         # it — and failed silently, returning other companies' clauses.
         self.con = con
 
+    def _authored_chunks(self, firm_ids: list[str]) -> set[str]:
+        """Chunks from documents these firms FILED. Empty when they filed none, which is the
+        common case — 14 of 20 documents have no firm at all."""
+        q = ",".join("?" * len(firm_ids))
+        return {r[0] for r in self.con.execute(
+            f"SELECT ch.chunk_id FROM chunks ch JOIN documents d ON d.doc_id = ch.doc_id "
+            f"WHERE d.firm_id IN ({q})", firm_ids)}
+
     def run(self, question: str, registrants: list[str] | None = None,
             firm_ids: list[str] | None = None, k: int | None = None) -> dict:
         k = k or self.k
@@ -56,7 +64,25 @@ class DocsAgent:
             # named it under any surface form.
             from ..core.graph import GraphStore
             allowed = GraphStore(self.con).chunks_for(firm_ids)
-            trace = {"query": question, "scoped_by": "mentions", "firm_ids": list(firm_ids),
+            scoped_by = "mentions"
+
+            # AUTHORSHIP BEATS MENTION when the firm filed something itself.
+            #
+            # Mention-scoping answers "passages ABOUT this firm", which is the only thing
+            # available for a company that filed nothing — Baxter appears in 65 contract
+            # passages and filed none of them. But asked what PFIZER's risk disclosures say,
+            # it returned two passages from Teva's and Viatris's own 10-Ks, because both name
+            # "Pfizer Injectables" as a competitor. The answer then attributed Teva's words
+            # to Pfizer, in prose, with a citation. That is the wrong-company failure this
+            # system exists to prevent, arrived at through the scope meant to prevent it.
+            #
+            # So: if these firms authored documents, their own words are what "their
+            # disclosures" means, and mentions are the fallback rather than the default.
+            own = self._authored_chunks(firm_ids)
+            if own:
+                allowed = own
+                scoped_by = "authorship"
+            trace = {"query": question, "scoped_by": scoped_by, "firm_ids": list(firm_ids),
                      "eligible_chunks": len(allowed)}
             if not allowed:
                 # No passage names these firms. An unscoped fallback would answer about
