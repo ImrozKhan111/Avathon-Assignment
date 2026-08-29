@@ -225,6 +225,17 @@ def build_join_plan(plan) -> dict:
             f"{', '.join(fanout)}{hint}",
             grain=grain, joins=fanout, alternatives=alts)
 
+    # NO CROSS JOINS. Every step carries an ON condition, because every step came from a
+    # declared foreign key — an unreachable table raises above rather than being glued on. So
+    # this cannot fire today; it exists because the failure it guards against is silent. A
+    # join with no condition multiplies the two tables together and still returns a number,
+    # and that number looks exactly like an answer.
+    for st in steps:
+        if not str(st.get("on", "")).strip():
+            raise SemanticError(
+                f"join to {st['table']!r} has no condition; a cross join would multiply rows "
+                "rather than relate them", grain=grain, table=st["table"])
+
     return {"grain": grain, "steps": steps, "fanout": fanout, "many_tables": many_tables}
 
 

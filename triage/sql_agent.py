@@ -147,7 +147,7 @@ class WireQueryPlan(BaseModel):
             order_by=self.order_by.value or None,
             descending=self.descending,
             include_unmatched=self.include_unmatched,
-            limit=max(1, min(int(self.limit), 1000)),
+            limit=max(1, min(int(self.limit), catalog.MAX_LIMIT)),
         )
 
 

@@ -7,7 +7,7 @@ in a diff, not a silent drift.
 import pytest
 from pydantic import ValidationError
 
-from triage import compiler, db
+from triage import catalog, compiler, db
 from triage.plan import QueryPlan
 from tests.conftest import norm_sql
 
@@ -188,3 +188,54 @@ def test_a_composed_measure_orders_by_itself_without_being_named():
         measures=[{"agg": "count", "column": "recalls.recall_number"}], grain="firms",
         dimensions=["firm"], order_by=None, limit=5))
     assert "ORDER BY count_recall_number DESC" in sql
+
+
+# ---------------------------------------------------------------- bounds and joins
+def test_every_query_carries_a_limit_even_when_the_plan_does_not_ask():
+    """There is no unbounded read. A plan that says nothing about size still gets one, so a
+    question that happens to match a million rows cannot drag them all back."""
+    sql, _p, _m = compiler.compile(QueryPlan(metrics=["recall_count"]))
+    assert sql.strip().endswith(f"LIMIT {catalog.DEFAULT_LIMIT}")
+
+
+def test_the_ceiling_clamps_rather_than_refuses():
+    """A model asking for 99999 meant "all of them". Clamping answers that question with as
+    many as we will return; refusing answers it with an error, which is worse and no safer."""
+    from triage.sql_agent import WireQueryPlan
+    from conftest import wire_plan
+    plan = WireQueryPlan.model_validate(
+        wire_plan(["recall_count"], limit=99999)).to_query_plan()
+    assert plan.limit == catalog.MAX_LIMIT
+    assert WireQueryPlan.model_validate(
+        wire_plan(["recall_count"], limit=0)).to_query_plan().limit == 1
+
+
+def test_the_bounds_have_one_definition():
+    """These were two magic 1000s — one in the plan's field, one in the wire clamp. That is
+    the shape of thing that drifts and then disagrees about what is legal."""
+    import triage.plan as plan_mod
+    assert plan_mod.QueryPlan.model_fields["limit"].default == catalog.DEFAULT_LIMIT
+
+
+def test_no_join_is_ever_written_without_a_condition():
+    """A cross join multiplies two tables together and still returns a number, and that
+    number looks exactly like an answer. Every join here comes from a declared foreign key,
+    so each one carries an ON — asserted rather than assumed, because the failure is silent."""
+    import re
+    for kw in (dict(metrics=["shortage_count"], dimensions=["firm"]),
+               dict(metrics=["recall_count"], dimensions=["firm", "classification"]),
+               dict(measures=[{"agg": "count", "column": "recalls.recall_number"}],
+                    grain="firms", dimensions=["firm"])):
+        sql, _p, _m = compiler.compile(QueryPlan(**kw))
+        for line in sql.splitlines():
+            if "JOIN" in line:
+                assert re.search(r"\bON\s+\w+\.\w+\s*=\s*\w+\.\w+", line), line
+        assert ", " not in sql.split("FROM", 1)[1].split("WHERE")[0].split("GROUP")[0]
+
+
+def test_an_unrelatable_table_is_refused_not_cross_joined():
+    """The other half: when no key relates the tables, the answer is a refusal. Gluing them
+    together would produce rows nobody asked for and a total nobody could check."""
+    from triage.errors import SemanticError
+    with pytest.raises(SemanticError):
+        compiler.compile(QueryPlan(metrics=["recall_count"], dimensions=["doc_type"]))

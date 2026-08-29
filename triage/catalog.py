@@ -71,6 +71,17 @@ TABLE_DESC: dict[str, str] = {
     "chunks":    "the retrievable passages those documents were split into",
 }
 
+# ---- row bounds ---------------------------------------------------------------------------
+# Every compiled query carries a LIMIT; there is no unbounded read. DEFAULT is what a plan
+# gets when it does not say, and MAX is the ceiling a plan cannot raise -- a model asking for
+# 99999 is clamped rather than refused, because the number it wanted was "all of them" and
+# the honest response is as many as we will return, not an error.
+#
+# Defined once. These were two magic 1000s, in `plan.py` and in the wire model's clamp, which
+# is exactly the shape of thing that drifts apart and then disagrees about what is legal.
+DEFAULT_LIMIT = 100
+MAX_LIMIT = 1000
+
 # ---- foreign keys: child (MANY side) references parent (ONE side) --------------------------
 # cardinality is the whole point: stepping from a parent(one) into a child(many) multiplies
 # rows → that is fan-out.

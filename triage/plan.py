@@ -127,7 +127,7 @@ class QueryPlan(BaseModel):
     # including the zeros". Same filter, different question; nothing else distinguishes them,
     # so it has to be asked for rather than guessed.
     include_unmatched: bool = False
-    limit: int = Field(default=100, ge=1, le=1000)
+    limit: int = Field(default=catalog.DEFAULT_LIMIT, ge=1, le=catalog.MAX_LIMIT)
 
     @field_validator("grain")
     @classmethod
