@@ -1,6 +1,6 @@
 """Cached FDA/EDGAR snapshots -> SQLite. The only module that writes the database.
 
-Reads exclusively from `data/sources/` and `data/corpus/`; never touches the network. That
+Reads exclusively from `data/sources/` and `data/raw_html/`; never touches the network. That
 separation is what keeps the build reproducible: `fetch_*.py` is the only non-deterministic
 step, it runs rarely, and its output is committed.
 
@@ -32,7 +32,6 @@ from triage.entities.resolver import NameResolver, split_parent, words
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCES = os.path.join(HERE, "sources")
-CORPUS = os.path.join(HERE, "corpus")
 DB_PATH = os.path.join(HERE, "supply_qa.db")
 
 SCHEMA = """

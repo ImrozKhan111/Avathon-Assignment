@@ -37,10 +37,19 @@ def compile(plan, rbac_denied_tables: set[str] | None = None) -> tuple[str, list
     for m in plan.metric_strs():
         select_parts.append(f"{catalog.METRICS[m]['sql']} AS {m}")
 
-    # FROM + JOINs (BFS order → each join references an already-present table)
+    # FROM + JOINs (BFS order → each join references an already-present table).
+    #
+    # LEFT, not INNER, and this is not a preference. The fan-out check has already refused
+    # every 1:many step, so each surviving join is many→one FROM the grain: a LEFT JOIN
+    # therefore preserves exactly the grain rows, one apiece, and COUNT(*) stays correct.
+    # The two forms then differ in one case only — a NULL or orphaned FK — where INNER drops
+    # the row and LEFT keeps it. INNER was silently wrong there: `document_count` by firm
+    # returned 6 of 20 documents, because 14 warning letters have no registrant, and the
+    # only visible symptom was a smaller number. Filters are unaffected: `WHERE firms.name
+    # = ?` rejects NULL regardless, so asking for a firm still excludes the unattributed.
     from_sql = f"FROM {grain}"
     for s in jp["steps"]:
-        from_sql += f"\n  JOIN {s['table']} ON {s['on']}"
+        from_sql += f"\n  LEFT JOIN {s['table']} ON {s['on']}"
 
     # WHERE (parameterised)
     where_parts, params = [], []

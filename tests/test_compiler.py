@@ -18,7 +18,7 @@ def test_single_metric_by_dimension_exact_sql():
     assert norm_sql(sql) == norm_sql("""
         SELECT firms.name AS firm, COUNT(*) AS shortage_count
         FROM shortages
-          JOIN firms ON shortages.firm_id = firms.firm_id
+          LEFT JOIN firms ON shortages.firm_id = firms.firm_id
         GROUP BY firms.name
         ORDER BY shortage_count DESC
         LIMIT 10""")
@@ -83,3 +83,32 @@ def test_every_plan_compiles_and_executes(kw, con):
     assert isinstance(rows, list)
     for m in kw["metrics"]:
         assert not rows or m in rows[0]
+
+
+def test_joins_are_left_so_a_null_fk_does_not_delete_rows():
+    """The join type is derived, not chosen. Fan-out has already refused every 1:many step,
+    so each surviving join is many->one from the grain and LEFT keeps exactly the grain rows.
+    INNER differed in one case — a NULL FK — and was silently wrong there: `document_count`
+    by firm returned 6 of 20 documents, because 14 warning letters have no registrant. A
+    smaller number was the only symptom."""
+    con = db.connect()
+    plain = QueryPlan(metrics=["document_count"], dimensions=["doc_type"], limit=50)
+    by_firm = QueryPlan(metrics=["document_count"], dimensions=["doc_type", "firm"], limit=50)
+
+    def total(plan):
+        sql, params, _ = compiler.compile(plan)
+        return sum(r[-1] for r in con.execute(sql, params).fetchall())
+
+    assert total(by_firm) == total(plain), "adding a breakdown must not change the total"
+
+
+def test_a_filter_on_a_joined_table_still_excludes_null_rows():
+    """LEFT JOIN does not loosen filters — `WHERE firms.name = ?` rejects NULL regardless,
+    so asking for one firm still excludes the unattributed documents."""
+    con = db.connect()
+    plan = QueryPlan(metrics=["document_count"], dimensions=["doc_type"],
+                     filters=[{"field": "firm", "op": "like", "value": "Pfizer%"}], limit=50)
+    sql, params, _ = compiler.compile(plan)
+    assert "LEFT JOIN" in sql
+    total = sum(r[-1] for r in con.execute(sql, params).fetchall())
+    assert 0 < total < 20, "a firm filter must narrow, not return every document"
