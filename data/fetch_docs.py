@@ -45,17 +45,35 @@ SOURCES = os.path.join(HERE, "sources")
 # 403 body reading "Your Request Originates from an Undeclared Automated Tool". Set
 # SEC_CONTACT_EMAIL before running; there is no working default, by design -- the contact
 # is yours to declare, not ours to guess.
-SEC_CONTACT = os.environ.get("SEC_CONTACT_EMAIL", "")
-SEC_UA = f"supplier-triage/0.2 (research; {SEC_CONTACT})" if SEC_CONTACT else ""
+def sec_contact() -> str:
+    """Read at call time, not import time, and from `.env` as well as the environment.
+
+    Import-time capture meant a value put in `.env` after the module loaded was invisible,
+    and `.env` is where this project already keeps ANTHROPIC_API_KEY — so a contributor had
+    two different places to configure two secrets for no reason.
+    """
+    from triage.llm import load_env
+    load_env()
+    return os.environ.get("SEC_CONTACT_EMAIL", "").strip()
+
+
+def sec_ua() -> str:
+    contact = sec_contact()
+    return f"supplier-triage/0.2 (research; {contact})" if contact else ""
 
 
 def require_sec_contact() -> None:
-    if not SEC_CONTACT:
+    if not sec_contact():
         raise SystemExit(
-            "SEC_CONTACT_EMAIL is not set.\n"
-            "  SEC's fair-access policy requires a declared contact address in the\n"
-            "  User-Agent; without one every Archives request returns 403.\n"
-            "  Run:  export SEC_CONTACT_EMAIL='you@example.com'")
+            "SEC_CONTACT_EMAIL is not set.\n\n"
+            "  SEC's fair-access policy requires a real contact address in the User-Agent.\n"
+            "  Without one, every Archives request comes back 403.\n\n"
+            "  Put YOUR OWN address in .env, next to the API key:\n"
+            "      echo \"SEC_CONTACT_EMAIL=you@example.com\" >> .env\n\n"
+            "  Or export it for one run:\n"
+            "      SEC_CONTACT_EMAIL=you@example.com python -m data.fetch_docs contracts filings\n\n"
+            "  You only need this to REFRESH the corpus. data/raw_html/ is committed, so\n"
+            "  `python -m data.build` works from a clean clone with no network at all.")
 BROWSER_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
 FDA_WL_BASE = ("https://www.fda.gov/inspections-compliance-enforcement-and-criminal-"
@@ -185,7 +203,7 @@ def edgar_search(query: str, limit: int = 40) -> list[dict]:
     for from_ in range(0, limit, 10):
         url = ("https://efts.sec.gov/LATEST/search-index?q="
                + urllib.parse.quote(query) + f"&from={from_}")
-        status, body = _fetch(url, SEC_UA)
+        status, body = _fetch(url, sec_ua())
         if status != 200 or not body:
             break
         try:
@@ -235,7 +253,7 @@ def fetch_contracts(target: int = 20) -> list[dict]:
             doc_id = f"CONTRACT-{acc.replace('-', '')}"
             path = os.path.join(CONTRACTS, f"{doc_id}.txt")
             if not os.path.exists(path):
-                status, body = _fetch(url, SEC_UA)
+                status, body = _fetch(url, sec_ua())
                 time.sleep(1.0)
                 if status != 200 or len(body) < 2000:
                     continue
@@ -405,7 +423,7 @@ def edgar_entity_search(entity: str, query: str, forms: str | None = None) -> li
            + "&entityName=" + urllib.parse.quote(entity))
     if forms:
         url += "&forms=" + urllib.parse.quote(forms)
-    status, body = _fetch(url, SEC_UA)
+    status, body = _fetch(url, sec_ua())
     time.sleep(1.0)
     if status != 200 or not body:
         return []
@@ -529,7 +547,7 @@ def fetch_overlap_filings(max_firms: int = 25, want: int = 8) -> list[dict]:
         if os.path.exists(path):
             text = open(path).read()
         else:
-            status, body = _fetch(url, SEC_UA, timeout=120)
+            status, body = _fetch(url, sec_ua(), timeout=120)
             time.sleep(1.0)
             if status != 200 or len(body) < 10000:
                 print(f"    {entity:<16} fetch failed ({status})")

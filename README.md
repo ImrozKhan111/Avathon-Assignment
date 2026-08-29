@@ -52,7 +52,11 @@ pip install -r requirements.txt
 python -m data.build         # the whole offline build. ~10s, no API key, no network.
 pytest -q                    # 314 tests, offline, ~3s, no API key
 
-echo 'ANTHROPIC_API_KEY=sk-ant-...' > .env      # answering questions needs a key
+# One file for both secrets. Only the key is needed to ask questions.
+cat > .env <<'EOF'
+ANTHROPIC_API_KEY=sk-ant-...
+SEC_CONTACT_EMAIL=you@example.com      # only to re-fetch; SEC requires a real contact
+EOF
 
 python ui.py                 # a multi-turn web UI on :8000, stdlib only
 python cli.py "which firms have the most drug shortages"
@@ -75,12 +79,15 @@ Three inputs are committed and everything else is derived from them:
 | `data/supply_qa.db` | derived | rebuilt by `data.build` in seconds — not committed |
 | `data/sessions.db` | runtime | conversation history — not committed |
 
-Re-fetching the source data is a separate, rarely-run step:
+Re-fetching is rarely needed — `data/raw_html/` is committed, so a clean clone builds with
+no network at all. When you do refresh, SEC's fair-access policy requires a real contact
+address in the User-Agent, and it has to be **yours**: there is no default, by design.
 
 ```bash
+echo "SEC_CONTACT_EMAIL=you@example.com" >> .env
 python -m data.fetch_fda                        # openFDA -> data/sources/*.json.gz
-export SEC_CONTACT_EMAIL='you@example.com'      # SEC requires a declared contact
-python -m data.fetch_docs contracts filings     # EDGAR  -> data/corpus/
+python -m data.fetch_docs contracts filings     # EDGAR   -> data/raw_html/ + data/corpus/
+python -m data.build                            # rebuild everything from the new source
 ```
 
 ## Testing and evals
