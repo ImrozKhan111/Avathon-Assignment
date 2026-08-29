@@ -447,28 +447,33 @@ def extract_risk_factors(text: str) -> str:
     # and cells are rendered as delimited columns rather than flattened into a word run —
     # "Item 1A. | | Risk Factors | | | 26 |". Without it the pattern matches nothing and the
     # extraction returns an empty section, silently.
-    def in_a_table_row(i: int) -> bool:
-        """A match inside a rendered table row is a table-of-contents entry.
+    def is_toc_entry(i: int) -> bool:
+        """A table-of-contents row, distinguished by its PAGE NUMBER.
 
-        The docstring above already warns that the TOC repeats every item heading, and the
-        old guard relied on the TOC flattening into prose. Rendering table cells as delimited
-        columns made "Item 1A. | | Risk Factors | | | 26 |" look MORE like a heading than the
-        real one, so the guard inverted: on one 10-K the extraction landed on the TOC row and
-        returned eleven words. A cell delimiter on the line is the signal that this is a row.
+        The docstring above warns that the TOC repeats every item heading. Being in a table
+        cannot be the test — one 10-K puts the real heading in a table too, rendering it as
+        "ITEM | 1A. RISK FACTORS", so a guard keyed on the cell delimiter rejected the
+        genuine section and returned nothing at all. What a contents row has and a heading
+        does not is the page it points at:
+
+            Item 1A. | | Risk Factors | | | 26 |     <- contents
+            ITEM | 1A. RISK FACTORS                  <- the section
         """
         line_start = text.rfind("\n", 0, i) + 1
         line_end = text.find("\n", i)
-        line = text[line_start: line_end if line_end != -1 else len(text)]
-        return "|" in line
+        line = text[line_start: line_end if line_end != -1 else len(text)].strip()
+        return bool(re.search(r"\d+\s*\|?\s*$", line))
 
+    # `[\s|]` between "Item" and "1A" as well as after it: a heading laid out in a table is
+    # rendered "ITEM | 1A. RISK FACTORS", with the delimiter inside the item number itself.
     starts = [m.start() for m in
-              re.finditer(r"Item\s*1A[.:|\s—–-]{0,8}\s*Risk\s*Factors", text, re.I)
-              if not in_a_table_row(m.start())]
+              re.finditer(r"Item[\s|]*1A[.:|\s—–-]{0,8}\s*Risk\s*Factors", text, re.I)
+              if not is_toc_entry(m.start())]
     if not starts:
         return ""
     enders = [m.start() for m in re.finditer(
-        r"Item\s*1B[.:|\s—–-]{0,8}\s*Unresolved|Item\s*2[.:|\s—–-]{0,8}\s*Propert"
-        r"|Item\s*7[.:|\s—–-]{0,8}\s*Management|Item\s*7A[.:|\s—–-]{0,8}\s*Quantitative",
+        r"Item[\s|]*1B[.:|\s—–-]{0,8}\s*Unresolved|Item[\s|]*2[.:|\s—–-]{0,8}\s*Propert"
+        r"|Item[\s|]*7[.:|\s—–-]{0,8}\s*Management|Item[\s|]*7A[.:|\s—–-]{0,8}\s*Quantitative",
         text, re.I)]
     # A cross-reference reads "Item 1A. Risk Factors for a description of..." -- lowercase
     # continuation. The real heading is followed by a capitalised sentence or subheading.

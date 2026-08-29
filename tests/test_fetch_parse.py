@@ -78,3 +78,34 @@ def test_whitespace_is_normalised_without_losing_paragraphs():
 def test_an_empty_table_row_is_dropped_rather_than_emitted_blank():
     out = html_to_text(b"<table><tr><td></td><td></td></tr><tr><td>a</td></tr></table>")
     assert out == "a"
+
+
+# ---------------------------------------------------------------- Item 1A extraction
+TOC = "Item 1A. | | Risk Factors | | | 26 |\nItem 1B. | | Unresolved Staff Comments | | | 50 |"
+HEADING = "ITEM | 1A. RISK FACTORS\n\nOur business faces significant risks described below."
+
+
+def test_a_contents_row_is_not_the_section():
+    """A 10-K's table of contents repeats every item heading. Rendering table cells as
+    delimited columns made the contents row match better than the real heading, and one
+    extraction landed on it and returned eleven words."""
+    from fetch_docs import extract_risk_factors
+    assert extract_risk_factors(TOC).split() == [] or len(extract_risk_factors(TOC).split()) < 20
+
+
+def test_a_heading_laid_out_in_a_table_is_still_a_heading():
+    """The guard cannot be "this line is in a table" — one filing puts the real heading in a
+    table too, rendering it "ITEM | 1A. RISK FACTORS". Keying on that rejected the genuine
+    section and returned nothing at all, so the document produced no chunks.
+
+    What a contents row has and a heading does not is the page number it points at."""
+    from fetch_docs import extract_risk_factors
+    out = extract_risk_factors(TOC + "\n\n" + HEADING)
+    assert "significant risks" in out
+
+
+def test_the_item_number_may_itself_contain_a_delimiter():
+    """"ITEM | 1A" — the cell boundary falls inside the item number, so a pattern allowing a
+    delimiter only AFTER "1A" matches nothing."""
+    from fetch_docs import extract_risk_factors
+    assert "significant risks" in extract_risk_factors(HEADING)
