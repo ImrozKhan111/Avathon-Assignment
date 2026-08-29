@@ -306,30 +306,13 @@ def chunk_document(text: str, doc_type: str,
         if not cur:
             return
         body = "\n\n".join(n.text for n in cur)
-        # The 12-word floor exists to drop prose fragments. A table row is legitimately
-        # short — "Vial 10mg | $4.50" is three words — so applying that floor to tables
-        # would discard every one of them.
-        floor = 2 if cur[0].kind == "table" else 12
-        if len(body.split()) >= floor:
+        if len(body.split()) >= 12:
             path = cur[0].path
             out.append((path[-1] if path else "", body, cur[0].start, cur[-1].end,
                         " > ".join(path)))
         cur.clear()
 
     for node in blocks:
-        # A table is its own chunk, never packed in with prose.
-        #
-        # Squashing a grid into surrounding sentences loses what made it a grid: which figure
-        # belonged to which column, and where one row ended. It also makes the chunk answer
-        # two different questions at once, so retrieval matches it for the prose and returns
-        # the table, or the reverse. Keeping it atomic costs nothing and is the only form in
-        # which a table is still readable downstream.
-        if node.kind == "table":
-            flush()
-            cur.append(node)
-            flush()
-            continue
-
         same_section = not cur or node.path == cur[0].path
         would_fit = sum(len(n.text.split()) for n in cur) + len(node.text.split()) <= max_words
         if cur and not (same_section and would_fit):

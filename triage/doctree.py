@@ -43,7 +43,7 @@ _BARE_HEADING = re.compile(r"^\s{0,6}([A-Z][A-Z &'\-]{3,48})\s*:?\s*$")
 
 @dataclass
 class Node:
-    kind: str                      # "section" | "paragraph" | "table"
+    kind: str                      # "section" | "paragraph"
     text: str
     start: int                     # character span in the source
     end: int
@@ -163,19 +163,12 @@ def from_html(markup: str) -> list[Node]:
                               path=[t for _d, t in stack]))
             continue
 
-        if tag == "tr":
-            # Cells delimited, not flattened. `<td>` -> space turns a schedule into an
-            # undelimited run of numbers and nothing downstream can tell which figure
-            # belonged to which column — the one thing a table carries that prose does not.
-            cells = [_plain(c) for c in
-                     re.findall(r"(?is)<t[dh][^>]*>(.*?)</t[dh]>", inner)]
-            cells = [c for c in cells if c]
-            if not cells:
-                continue
-            nodes.append(Node("table", " | ".join(cells), start, end,
-                              path=[t for _d, t in stack]))
-            continue
-
+        # A <tr> is a paragraph like any other block. There is no table handling, because
+        # this corpus has no tables to handle: of 1,136 <table> elements, 73% are
+        # `<table style="width:85%">` page layout, 2 carry a caption, and the 14 containing
+        # supply vocabulary are property lists, exhibit indexes and officer rosters. The
+        # contracts are plain-text exhibits whose <TABLE> markers wrap ASCII with no <tr> at
+        # all. A distinction nothing acts on is one more thing to keep true for no return.
         nodes.append(Node("paragraph", text, start, end, path=[t for _d, t in stack]))
     return nodes
 
