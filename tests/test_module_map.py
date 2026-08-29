@@ -69,3 +69,44 @@ def test_nothing_is_unreachable():
     it stops being noticed. `concepts.py` was 215 lines kept for a design argument a comment
     cited; the argument now lives in the comment and the file is gone."""
     assert tools_map.classify()["unused"] == set()
+
+
+# ---------------------------------------------------------------- the build stays light
+LANGGRAPH = ("langgraph", "langchain_core", "langsmith")
+
+
+def test_the_offline_build_never_imports_the_orchestration_framework():
+    """LangGraph orchestrates the ONLINE path only. `python -m data.build` needs four
+    packages and no network, and that is a property worth keeping: the build is what makes a
+    clean clone reproducible, and it should not inherit 24 transitive dependencies because
+    the question path wanted a graph engine. Asserted rather than intended — an import added
+    to `core` would leak it into the build with nothing to notice."""
+    import ast
+    import os
+
+    c = tools_map.classify()
+    for module in sorted(c["build"] | c["shared"]):
+        path = os.path.join(ROOT, c["paths"][module])
+        tree = ast.parse(open(path).read())
+        for n in ast.walk(tree):
+            names = []
+            if isinstance(n, ast.Import):
+                names = [a.name for a in n.names]
+            elif isinstance(n, ast.ImportFrom) and n.module:
+                names = [n.module]
+            for name in names:
+                assert not name.startswith(LANGGRAPH), \
+                    f"{c['paths'][module]} imports {name} — that leaks into the build"
+
+
+def test_the_build_entry_points_are_clean_too():
+    import ast
+    import os
+
+    for entry in tools_map.BUILD_ENTRY:
+        tree = ast.parse(open(os.path.join(ROOT, entry)).read())
+        for n in ast.walk(tree):
+            names = ([a.name for a in n.names] if isinstance(n, ast.Import)
+                     else [n.module] if isinstance(n, ast.ImportFrom) and n.module else [])
+            for name in names:
+                assert not name.startswith(LANGGRAPH), f"{entry} imports {name}"

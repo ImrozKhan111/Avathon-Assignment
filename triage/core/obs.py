@@ -58,6 +58,14 @@ def qid() -> str:
     return _QID.get()
 
 
+def adopt_question(qid_: str) -> None:
+    """Take on an id decided elsewhere. Needed because LangGraph runs workers on its own
+    threads and a ContextVar does not cross a thread boundary, so the id travels in the
+    payload and is re-set on arrival. Correlating those lines is the whole reason the id
+    exists — they are the ones that interleave."""
+    _QID.set(qid_)
+
+
 def log(event: str, **fields) -> None:
     """One event. Field names are stable — these lines are meant to be parsed, not read."""
     out = _stream()

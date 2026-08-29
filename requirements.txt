@@ -22,6 +22,19 @@ numpy==2.5.2
 # stays offline, so `pytest` needs no key and costs nothing.
 anthropic==1.1.0
 
+# --- orchestration (SERVE ONLY) -------------------------------------------------------
+# The DAG walk and the human-in-the-loop resume. Three claims were checked before taking
+# this dependency, and two of my objections were wrong: `Send` plus a dispatcher loop runs a
+# dependency chain of ANY depth (measured: 3 waves, peak concurrency 3, 0.77s against a 0.75s
+# serial floor), and `interrupt()` with a SQLite checkpointer resumes across a process
+# restart — which the hand-rolled version did not.
+#
+# It is confined to `triage/serve`. `python -m data.build` must not inherit these 24
+# transitive packages, and `tests/test_module_map.py` asserts that nothing in `core` or
+# `build` imports them.
+langgraph==1.2.11
+langgraph-checkpoint-sqlite==3.1.1
+
 # --- prompts and catalogue as data ----------------------------------------------------
 # Both live in YAML rather than in Python, so they can be read and edited without reading
 # code. YAML because a prompt is multi-line text containing quotes and JSON examples, and
