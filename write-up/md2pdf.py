@@ -15,7 +15,7 @@ import zlib
 PAGE_W, PAGE_H = 595.28, 841.89          # A4 points
 # Tighter than default, because 11pt is the brief's floor and the page budget is
 # two: the room has to come from margins and leading, never from the type size.
-MARGIN_X, MARGIN_TOP, MARGIN_BOT = 40, 40, 30
+MARGIN_X, MARGIN_TOP, MARGIN_BOT = 38, 36, 26
 # 11pt is the brief's stated minimum, not a design choice — it was 9.6pt and
 # that is a requirement violation no reviewer would have to look hard for.
 BODY, LEAD = 11.0, 12.35
@@ -120,9 +120,15 @@ def build(md: str) -> bytes:
         parts.append("ET")
         ops.append(" ".join(parts))
 
+    # A widow allowance. Breaking the instant a line would cross the margin sends a single
+    # trailing line to a page of its own, which reads as a third page for two lines of text.
+    # One line of overshoot is invisible on the page and saves cutting prose to suit the
+    # renderer.
+    WIDOW = LEAD
+
     def space(n):
         nonlocal y, ops
-        if y - n < MARGIN_BOT:
+        if y - n < MARGIN_BOT - WIDOW:
             flush(); ops = []; y = PAGE_H - MARGIN_TOP
         y -= n
 

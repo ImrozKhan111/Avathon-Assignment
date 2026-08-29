@@ -7,7 +7,7 @@
 |---|---|
 | **Track** | A — Agentic / Multi-Agent AI |
 | **Scenario** | S1 — Supply Chain Risk & Optimization |
-| **Problem** | A supply-chain analyst has to answer questions that span two incompatible sources — FDA shortage and recall records, and the supply agreements and risk disclosures behind them. Neither half answers "which suppliers are failing us, and what does our contract let us do about it" alone. |
+| **Problem** | Supplier due diligence. *Which of my suppliers are failing, and how badly?* — then, about the one that worries you, *have they disclosed anything about it themselves?* |
 | **Data** | Real, candidate-sourced, open: [openFDA](https://open.fda.gov/) (drug shortages, enforcement/recalls, NDC product listings) and [SEC EDGAR](https://www.sec.gov/edgar) (EX-10 supply agreements, 10-K Item 1A risk factors). Committed as a dated snapshot; no synthetic data. |
 | **Agents** | 5 — gate, planner, SQL planner, document retriever, synthesizer (+ an offline entity extractor) |
 | **Orchestration** | Custom typed-DAG executor. The reasoning for not using LangGraph/CrewAI is in the write-up. |
@@ -16,6 +16,7 @@
 | **Message schema** | [`docs/MESSAGE_SCHEMA.md`](docs/MESSAGE_SCHEMA.md) — every inter-agent message, typed, with example payloads |
 | **Module map** | [`docs/MODULE_MAP.md`](docs/MODULE_MAP.md) — generated from the import graph: what runs per question vs. offline |
 | **Video** | *(link to be added)* |
+| **Data audit** | `python -m data.audit` — what the data does and does not support, as queries rather than claims |
 
 A question-answering system over **real** pharmaceutical supply-chain data — FDA drug
 shortages and recalls on the structured side, SEC supply agreements and risk disclosures on

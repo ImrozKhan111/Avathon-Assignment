@@ -1,23 +1,41 @@
 **Imroz Khan — Track A (Agentic / Multi-Agent AI) · Scenario S1 (Supply Chain Risk & Optimization)**
 
-# Supply Q&A — answering across FDA records and the contracts behind them
+# Supplier risk from FDA records, with the supplier's own disclosures beside it
 
 ## 1. Problem & domain
 
-A supply-chain analyst asking *"which suppliers are failing us, and what does our contract let
-us do about it"* must cross two sources that share no key: FDA publishes what happened (1,624
-shortages, 17,897 recalls, 1,440 firms), the contracts and 10-K risk disclosures say what may
-be done about it (20 documents, 924 passages). Neither half answers the question, and the join
-between them is a company name written five different ways by feeds that never coordinated.
+Someone doing supplier due diligence — procurement at a hospital system, or supply-chain risk
+at a manufacturer buying from a contract producer — asks two things. *Which of my suppliers
+are failing, and how badly?* Then, about the one that worries them: *have they
+disclosed anything about it themselves?* The first is answerable from FDA records — 17,897
+recalls, 1,624 shortages, 1,440 firms, current to August 2026. The second needs the company's
+own words, and 53 of 207 risk-factor passages here carry exactly that: Pfizer's own 10-K
+lists "recalls, supply disruptions or shortages" and "the inability to increase production
+capacity commensurate with demand" among its manufacturing risks. That is a firm stating its
+vulnerability in public, next to the FDA record of it happening.
 
-**Why agentic, not a single call or a classical model.** A classical model is the wrong
-shape: this is retrieval and aggregation over data that already holds the answer, not
-prediction. A single long-prompt call fails differently — one question needs a *variable*
-amount of work and which work is not knowable in advance. "How many recalls does Hospira
-have" is one aggregate; "which firms have the most shortages and what do their contracts say
-about termination" is an aggregate *whose result determines what to retrieve next*. A system
-that cannot represent that dependency must guess the order or run both halves unscoped —
-which retrieves termination clauses for the wrong companies and reads perfectly well.
+**I framed this as a cross-source join at first, and the data does not carry that framing.**
+`python -m data.audit` reports the shape: of 14 supply agreements, ONE was filed by a firm in
+the FDA tables, and only 16 of 1,440 firms are named in an agreement at all. The agreements
+are third-party SEC filings from 2001–2006; the shortage feed begins in 2012. So "here is your
+contract with this supplier" was never supportable, and I did not check before writing it.
+
+What IS supported: the structured half answers supplier risk on its own, at scale, and the
+risk-factor half is sound on both axes the agreements fail — filed BY Pfizer, Teva, Viatris,
+Amneal and ICU Medical, all in the FDA tables, 2012–2025, inside the structured window.
+"Pfizer has 123 recalls and 83 shortages; here is what Pfizer's own 10-K says about
+manufacturing disruption" is one company, one period, its own words. The agreements remain as
+industry PRECEDENT, labelled as such, with a warning appended to any answer mixing the
+clocks.
+
+**Why agentic, not a single call or a classical model.** A classical model is the wrong shape:
+this is retrieval and aggregation over data that already holds the answer, not prediction. A
+single long-prompt call fails differently — one question needs a *variable* amount of work and
+which work is not knowable in advance. "How many recalls does Pfizer have" is one aggregate;
+"which firms have the most shortages, and what do those firms disclose about supply risk" is
+an aggregate *whose result determines what to retrieve next*. A system that cannot represent
+that dependency must guess the order or run both halves unscoped — which retrieves the wrong
+companies' passages and reads perfectly well.
 
 ## 2. Approach & algorithm decisions
 
@@ -41,102 +59,90 @@ what the reply IS, and applies it only when the reply names the option it claims
 Abbotts, "Abbott Molecular" was read as the first and would have returned the wrong company's
 recalls.
 
-**Five agents, split where the INFORMATION changes**, not by task tidiness — each boundary
-exists because the next agent needs something the previous one could not have. The **gate**
-merges guardrails, scope and reframing, because all three are one judgement about a question
-in a conversation. The **linker** is not a model call: staged matching with an explicit
-`pending_sme` outcome, kept separate because a model that resolves entities *and* plans
-resolves them differently in each plan. The **planner** turns one question into a typed
-`{sql | docs}` DAG knowing the executor boundary and **nothing about columns** — give it the
-catalogue and it starts writing plans it cannot validate. The **sql / docs executors** are the
-only agents with column definitions and the corpus, and the **synthesizer** writes prose only.
-Why not fewer: folding the planner into the SQL agent loses the docs route. Why not more: a
-separate reframer and a separate scope check both re-read the same conversation and knew
-nothing the gate did not.
+**Five agents, split where the INFORMATION changes**, not by task tidiness. The **gate** merges
+guardrails, scope and reframing — all three are one judgement about a question in a
+conversation. The **linker** is not a model call: staged matching with an explicit
+`pending_sme` outcome, separate because a model that resolves entities *and* plans resolves
+them differently in each plan. The **planner** turns one question into a typed `{sql | docs}`
+DAG knowing the executor boundary and **nothing about columns** — give it the catalogue and it
+starts writing plans it cannot validate. The **executors** are the only agents with column
+definitions and the corpus; the **synthesizer** writes prose only. Why not fewer: folding the
+planner into the SQL agent loses the docs route. Why not more: a separate reframer and scope
+check both re-read the same conversation and knew nothing the gate did not.
 
 **Constrained generation, and the model never writes SQL.** Every agent fills a pydantic model
 that is also the JSON Schema it is constrained to; metric and column names are `Enum`s built
 from the catalogue at import, so a hallucinated metric is not a wrong answer but a token the
-sampler cannot emit. Parsing free text and validating afterwards converts the same error into
-a retry. The SQL agent fills a typed plan and a deterministic compiler turns it into
-parameterised SQL, with six layers between the two — schema, pydantic, semantic checks,
+sampler cannot emit. The SQL agent fills a typed plan and a deterministic compiler turns it
+into parameterised SQL, with six layers between — schema, pydantic, semantic checks,
 resolved-entity check, compiler, `EXPLAIN`. This is what the design rests on: the expensive
 failure is not a malformed query, it is a well-formed one that quietly counts the wrong rows.
 
 ## 3. Results & error analysis
 
-Nine evaluation suites. Deterministic: linker **29/29**, document retrieval **18/18**,
-catalogue retrieval **74/74** plus 7/7 on questions that never name the column they need.
-Against Haiku 4.5: planner **60/60**, SQL agent **55/55**, gate **34/39** guardrails and
-**50/52** conversations. 400 unit tests, ~3s, offline.
+Nine evaluation suites. Deterministic: linker **29/29**, retrieval **18/18**, catalogue
+**74/74** plus 7/7 on questions never naming the column they need. Against Haiku 4.5: planner
+**60/60**, SQL agent **55/55**, gate **34/39**. 432 unit tests, ~3s, offline.
 
-**Three bugs evaluation caught that review did not.**
+**Five wrong answers.** Three found by evaluation; two by checking a question that *worked*,
+which turned out to be the more productive habit.
 
 - *Fan-out.* Counting firms grouped by a shortages column reported **1,624 firms where there
   are 1,440** — Hospira counted once per shortage. Right order of magnitude, no error,
   invisible in review. Now refused by a cardinality check on the join graph, with the correct
   composed measure named in the refusal.
 - *Silent row loss.* An unconditional `INNER JOIN` turned "20 documents" into "6" once a
-  breakdown was added, because 14 warning letters have no registrant. Adding a breakdown
-  changed the total, which a breakdown must never do.
-- *Unguessable literals.* The model wrote `status = 'ongoing'` and got zero rows — which reads
-  exactly like a true absence. The prompt now carries complete value lists for low-cardinality
-  columns; `availability` contains both `Unavailable` and `Unvailable`, the feed's own typo.
+  breakdown was added, because 14 have no registrant — a breakdown changed the total.
+- *Unguessable literals.* `status = 'ongoing'` returned zero rows, which reads exactly like a
+  true absence. The prompt now carries complete value lists for low-cardinality columns;
+  `availability` holds both `Unavailable` and `Unvailable`, the feed's own typo.
+- *"About this firm" is not "by this firm".* Asked what PFIZER discloses, retrieval returned
+  passages from Teva's and Viatris's own 10-Ks — both name "Pfizer Injectables" as a
+  competitor, so both were eligible under mention-scoping, and the answer attributed Teva's
+  words to Pfizer with a citation. The wrong-company failure, through the scope meant to
+  prevent it. Authorship now wins where it exists; mentions stay the fallback for a firm that
+  filed nothing, which keeps Baxter's 65 contract passages reachable.
+- *Entity is not group.* "Recalls for Pfizer" resolved to PFIZER, INC and returned 123 —
+  correct, at an exact match — while Hospira, "a Pfizer Company", holds 161 recalls and 195
+  shortages of its own. Precise about a legal entity, wrong about a supplier. Which reading is
+  right depends on the question, so the answer states which it used.
 
-**Silent-failure surface.** A hallucinated metric is impossible (closed enum); filtering a
-firm's *name* instead of its resolved id returns 0 rows for a firm with 161 recalls (a
-dedicated check); a fabricated citation is stripped against what retrieval returned; a
-double-counted aggregate is the fan-out check. Not covered: **agreement between nodes** — two
-nodes can each be right about different companies and synthesis will not notice.
+**Still uncovered: agreement between nodes** — two nodes can each be right about different
+companies and synthesis will not notice.
 
 ## 4. Production & limitations
 
 **Production — cost.** One question is 1 gate + 1 planner + N executor calls; a real two-node
-run measured 7,012 input tokens with **5,007 served from cache**. The catalogue is 8.8k
-characters stuffed today; past ~100 tables `catalog_index` retrieves a connected subgraph —
-**77–87% smaller** on a synthetic 100-table schema. Updating the semantic layer means editing
+run measured 7,012 input tokens, **5,007 from cache**. The catalogue is stuffed at 8.8k
+characters; past ~100 tables `catalog_index` retrieves a connected subgraph — **77–87%
+smaller** on a synthetic 100-table schema. Updating the semantic layer means editing
 `catalog/catalog.yaml`, not code.
 
 **Limitations, in the order I would fix them.**
 
-- **No identity, so no authorisation.** Personaless — no RBAC, ABAC or RLS, and no rule that a
-  contract visible to legal is not visible to a supplier manager. `compiler.compile` takes
-  `rbac_denied_tables` and `PolicyDenied` is a typed outcome, but nothing passes it: a hook,
-  not a feature. Table denial is the easy half; retrieval needs per-chunk filtering *before*
-  fusion, or a passage the user may not see still shapes the ranking of the ones they may.
-- **Evals are not regression testing, and the instrument itself is unversioned.** The suites
-  assert hand-written cases at a point in time. Nothing persists a result, so no run is
-  compared against the last; nothing measures latency or throughput; and there are no static
-  gates — the harness never exits non-zero, so a collapse would print and pass. Worse, the
-  measuring instrument moves: neither the CASES nor the METHODOLOGY carries a version, so
-  adding a case changes the denominator and editing a predicate changes what the score means,
-  and "74/74" this week and last may not describe the same thing. Real regression testing
-  needs a results database keyed by commit, versioned case sets and check definitions stored
-  with each result, per-task accuracy thresholds, and latency and throughput budgets that fail
-  the build. No CI runs any of it, and the five suites that would catch a *model* regression
-  make live calls, so they run when someone remembers — exactly where such a regression hides.
-- **No LLM judges — deliberately.** Every scoring predicate is deterministic. A model judge
-  becomes part of the instrument: its prompt and version must be stored with every result, or
-  a score movement cannot be attributed to the system rather than the judge. Worth paying for
-  open-ended answer quality, which nothing here measures.
+- **The corpus was chosen before the questions were checked.** §1 states the damage;
+  `python -m data.audit` reports it as queries, not prose. Two further temporal facts are
+  warned about at answer time: both feeds cut mid-2026, so the newest year holds ~8 months
+  against full ones, and the snapshot has no as-of dimension — "what did the shortage list
+  look like in March" is unanswerable.
+- **No identity, so no authorisation.** Personaless — no RBAC, ABAC or RLS. `compiler.compile`
+  takes `rbac_denied_tables` and `PolicyDenied` is a typed outcome, but nothing passes it: a
+  hook, not a feature. Table denial is the easy half; retrieval needs per-chunk filtering
+  *before* fusion, or a passage the user may not see still shapes the ranking of ones they may.
+- **Evals are not regression testing, and the instrument is unversioned.** Nothing persists a
+  result, nothing measures latency, and the harness never exits non-zero — a collapse would
+  print and pass. Worse, the instrument moves: neither the cases nor the check definitions
+  carry a version, so "74/74" this week and last may not be the same measurement. Real
+  regression testing needs a results database keyed by commit, versioned cases and checks
+  stored *with* each result, and budgets that fail the build. No CI runs any of it, and the
+  five suites that would catch a *model* regression make live calls.
+  Every scoring predicate is deterministic, deliberately: a model judge becomes part of the
+  instrument, so its prompt and version would have to be stored with every result.
 - **No UAT.** 192 mentions sit at `pending_sme`, **zero** adjudicated — every quality claim
   here is the system marking its own homework.
-- **Retrieval stops at fusion, and entities stop at companies.** RRF is rank *fusion*, not
-  reranking — nothing rescores the fused candidates, and a cross-encoder is absent because
-  there is no labelled relevance data here to show it helped. ORG links 312 of 1,398 mentions;
-  DRUG 8 of 251, because documents write brand names and the tables hold molecules, so a drug
-  question across contracts falls back to corpus-wide retrieval.
-- **Structured logs, but no monitoring.** Every call, node and question emits a JSON line —
-  latency, tokens, cache reads, outcome, one correlation id. Nothing ships, aggregates or
-  alerts on them: no dashboards, no SLOs, no error budget.
-- **The two sources are on unrelated clocks, and the snapshot has no history.** Every supply
-  agreement was filed 2001–2006; the shortage feed does not begin until 2012, six years after
-  the newest contract. So "Hospira has 195 shortages and its contract says X about
-  termination" joins a 2026 fact to a document predating the entire feed — fair evidence of
-  what these agreements typically say, wrong if read as the terms governing that shortage.
-  Both feeds are also cut mid-2026, so the newest year holds about eight months against full
-  prior ones. Both are now warned about deterministically, after synthesis, because the SQL
-  agent is told and the synthesiser never sees the catalogue. What cannot be fixed here: the
-  schema is a single overwritten snapshot with no as-of dimension, so "what did the shortage
-  list look like in March" is unanswerable and no caveat makes it otherwise.
+- **Retrieval stops at fusion; entities stop at companies.** RRF is rank *fusion*, not
+  reranking, and a cross-encoder is absent for want of labelled relevance data. ORG links 312
+  of 1,398 mentions, DRUG 8 of 251 — documents write brand names, the tables hold molecules.
+- **Structured logs, no monitoring.** Latency, tokens, cache reads and outcome per call —
+  nothing ships, aggregates or alerts on them.
 - **The catalogue is unversioned.** Renaming a metric silently invalidates stored plans.
