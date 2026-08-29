@@ -492,21 +492,25 @@ def extract_risk_factors(text: str) -> str:
     return best.strip()
 
 
-def supply_risk_paragraphs(section: str, min_words: int = 40) -> list[str]:
+def supply_risk_paragraphs(section: str, min_words: int = 40, block_words: int = 250) -> list[str]:
     """Keep only paragraphs that actually bear on supply chain. A 10-K risk section runs
     30k+ words, most of it about tax, litigation, and share price -- indexing all of it
     would bury the retrievable signal."""
-    # Consecutive short blocks are merged up to `min_words` before filtering. The filter was
-    # written when `</p>` flattened to a single newline, so several paragraphs ran together
-    # into one large block; making each `<p>` its own block put most of them under the floor
-    # and dropped them — 49% of the risk sections, and 100% of one. Merging restores the UNIT
-    # the threshold was chosen for, which is the honest fix; lowering the threshold would be
-    # fitting a constant to reproduce a previous artefact.
+    # `block_words` is the real knob, and it is not cosmetic: the test below asks for two
+    # supply terms per block, so how much survives is a direct function of how big a block
+    # is. The filter was written when `</p>` flattened to a single newline and several
+    # paragraphs ran together -- median block 837 words. Giving each `<p>` its own block cut
+    # that to 35, at which size almost nothing can hold two terms, and 43% of the risk text
+    # was dropped. So blocks are re-merged to a measured unit rather than left as tags fell:
+    # a risk factor in these filings runs a median of 400 words (lower quartile 217), and 250
+    # sits under that, big enough to carry the terms and small enough to rarely fuse two
+    # unrelated factors. Note there is no size-free version of this -- a rate test does not
+    # bind, since two matches in <=400 words already clears any sane density.
     raw = [p.strip() for p in re.split(r"\n\s*\n", section) if p.strip()]
     paras, buf = [], []
     for p in raw:
         buf.append(p)
-        if sum(len(b.split()) for b in buf) >= min_words:
+        if sum(len(b.split()) for b in buf) >= block_words:
             paras.append(" ".join(buf))
             buf = []
     if buf:
