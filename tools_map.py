@@ -5,8 +5,14 @@ import os
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 ONLINE_ENTRY = ["cli.py"]
+# Opt-in tools that live in `data/` but are not part of `python -m data.build`. Counting
+# them would make the embedder look build-reachable and drag torch into the build's
+# dependency set on paper, which is the opposite of what the split is for.
+OPTIONAL_TOOLS = {"data/embed.py"}
+
 BUILD_ENTRY = [f"data/{f}" for f in sorted(os.listdir(os.path.join(ROOT, "data")))
-               if f.endswith(".py") and f != "__init__.py"]
+               if f.endswith(".py") and f != "__init__.py"
+               and f"data/{f}" not in OPTIONAL_TOOLS]
 
 
 PACKAGES = ("triage/core", "triage/serve", "triage/build")

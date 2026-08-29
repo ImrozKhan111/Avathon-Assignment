@@ -72,10 +72,13 @@ def test_nothing_is_unreachable():
 
 
 # ---------------------------------------------------------------- the build stays light
-LANGGRAPH = ("langgraph", "langchain_core", "langsmith")
+# Heavy, serve-only dependencies. The offline build runs on four packages and no
+# network; either of these reaching `core` or `build` would end that quietly.
+HEAVY = ("langgraph", "langchain_core", "langsmith",
+         "sentence_transformers", "torch", "transformers")
 
 
-def test_the_offline_build_never_imports_the_orchestration_framework():
+def test_the_offline_build_never_imports_a_heavy_serve_dependency():
     """LangGraph orchestrates the ONLINE path only. `python -m data.build` needs four
     packages and no network, and that is a property worth keeping: the build is what makes a
     clean clone reproducible, and it should not inherit 24 transitive dependencies because
@@ -95,18 +98,20 @@ def test_the_offline_build_never_imports_the_orchestration_framework():
             elif isinstance(n, ast.ImportFrom) and n.module:
                 names = [n.module]
             for name in names:
-                assert not name.startswith(LANGGRAPH), \
+                assert not name.startswith(HEAVY), \
                     f"{c['paths'][module]} imports {name} — that leaks into the build"
 
 
-def test_the_build_entry_points_are_clean_too():
+def test_the_build_entry_point_is_clean_too():
+    """`python -m data.build` is the invariant, not every file in `data/`. Embedding and
+    fetching are separate opt-in commands and may cost what they cost; the build may not."""
     import ast
     import os
 
-    for entry in tools_map.BUILD_ENTRY:
+    for entry in ("data/build.py", "data/ingest.py", "data/profile_catalog.py"):
         tree = ast.parse(open(os.path.join(ROOT, entry)).read())
         for n in ast.walk(tree):
             names = ([a.name for a in n.names] if isinstance(n, ast.Import)
                      else [n.module] if isinstance(n, ast.ImportFrom) and n.module else [])
             for name in names:
-                assert not name.startswith(LANGGRAPH), f"{entry} imports {name}"
+                assert not name.startswith(HEAVY), f"{entry} imports {name}"

@@ -59,8 +59,26 @@ def _get_retriever():
     created them. Safe because the executor serialises retriever access behind a lock."""
     global _retriever
     if _retriever is None:
-        _retriever = retrieval.Retriever(db.connect(check_same_thread=False))
+        _retriever = retrieval.Retriever(db.connect(check_same_thread=False),
+                                         dense=_dense_index())
     return _retriever
+
+
+def _dense_index():
+    """The sentence-embedding index when this install has one, else None so retrieval falls
+    back to LSA.
+
+    Chosen HERE rather than inside `retrieval` because `retrieval` is shared with the offline
+    build, and an import reaching from there into `serve` would make the build's dependency
+    set a function of what the question path wants. Measured difference, on questions phrased
+    without the vocabulary of the section that answers them: BM25+LSA scores 1/6 at recall@5,
+    BM25+embeddings 3/6 (`python -m eval.run_paraphrase`).
+    """
+    try:
+        from triage.serve import embedder
+    except ImportError:
+        return None
+    return embedder.Embedded() if embedder.available() else None
 
 
 # How many times a plan may be reconsidered after being run. ONE, for the same reason the

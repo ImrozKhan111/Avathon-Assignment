@@ -35,6 +35,22 @@ anthropic==1.1.0
 langgraph==1.2.11
 langgraph-checkpoint-sqlite==3.1.1
 
+# --- dense retrieval (SERVE ONLY, and optional) ---------------------------------------
+# Measured before taken. On six questions phrased without the vocabulary of the section that
+# answers them, with the document's own headings as ground truth:
+#
+#     recall@5   bm25 1/6   lsa 0/6   embeddings 2/6   bm25+lsa 1/6   bm25+embeddings 3/6
+#
+# The previous dense half (TF-IDF + truncated SVD) scored ZERO, and fusing it with BM25 was
+# worse than BM25 alone at k=10 — it displaced good candidates with noise. `python -m
+# eval.run_paraphrase` re-runs this.
+#
+# Chunk vectors are built by `python -m data.embed` and COMMITTED (0.65 MB), so only the
+# query needs the model. `python -m data.build` never imports this and stays on the four
+# packages above; a test walks the import graph to keep it that way. Absent entirely,
+# retrieval falls back to LSA — worse on paraphrase, not broken.
+sentence-transformers==6.0.0
+
 # --- prompts and catalogue as data ----------------------------------------------------
 # Both live in YAML rather than in Python, so they can be read and edited without reading
 # code. YAML because a prompt is multi-line text containing quotes and JSON examples, and

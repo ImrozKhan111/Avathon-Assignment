@@ -194,19 +194,35 @@ class Retriever:
     memory because at corpus scale (~1.2k chunks) it is a few MB and rebuilds in under a
     second, which is cheaper than the complexity of persisting and invalidating it."""
 
-    def __init__(self, con: sqlite3.Connection, embed_fn=None):
+    def __init__(self, con: sqlite3.Connection, embed_fn=None, dense=None):
+        """`dense` is the dense retriever: anything with `.search(question, k)`.
+
+        Defaults to the committed sentence-embedding index when one is present, and falls
+        back to LSA when it is not — a clean clone with no model still answers questions, it
+        just answers the PARAPHRASED ones worse. That difference is measured rather than
+        assumed: on six questions phrased without the vocabulary of the section that answers
+        them, BM25+LSA scores 1/6 at recall@5 and BM25+embeddings scores 3/6. LSA alone
+        scores zero, and fusing it with BM25 is worse than BM25 alone at k=10, because it
+        displaces good candidates with noise.
+        """
         self.con = con
         self.embed_fn = embed_fn
+        self.dense = dense
         rows = con.execute(
             "SELECT chunk_id, COALESCE(heading,'') || ' ' || text FROM chunks ORDER BY rowid"
         ).fetchall()
         self.chunk_ids = [r[0] for r in rows]
         self.lsa = LsaIndex.build(self.chunk_ids, [r[1] for r in rows])
+        # LSA unless a caller supplies something better. `core` does NOT reach into `serve`
+        # to find the embedder: that import would make the offline build's dependency set a
+        # function of what the question path wants, and a test in `tests/test_module_map.py`
+        # rightly refuses it. The seam points outward; `cli` fills it.
+        self.dense = self.dense or self.lsa
 
     def search(self, question: str, k: int = 8, pool: int = 40,
                doc_types: list[str] | None = None) -> list[dict]:
         sparse = search_bm25(self.con, question, pool)
-        dense = self.lsa.search(question, pool)
+        dense = self.dense.search(question, pool)
         fused = rrf(sparse, dense)
         s_rank = {c: i + 1 for i, (c, _) in enumerate(sparse)}
         d_rank = {c: i + 1 for i, (c, _) in enumerate(dense)}

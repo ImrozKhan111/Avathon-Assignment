@@ -15,7 +15,8 @@ import zlib
 PAGE_W, PAGE_H = 595.28, 841.89          # A4 points
 # Tighter than default, because 11pt is the brief's floor and the page budget is
 # two: the room has to come from margins and leading, never from the type size.
-MARGIN_X, MARGIN_TOP, MARGIN_BOT = 38, 36, 26
+# 32pt at the foot keeps every line inside the ~10mm most printers cannot reach.
+MARGIN_X, MARGIN_TOP, MARGIN_BOT = 38, 36, 32
 # 11pt is the brief's stated minimum, not a design choice — it was 9.6pt and
 # that is a requirement violation no reviewer would have to look hard for.
 BODY, LEAD = 11.0, 12.35
@@ -124,7 +125,7 @@ def build(md: str) -> bytes:
     # trailing line to a page of its own, which reads as a third page for two lines of text.
     # One line of overshoot is invisible on the page and saves cutting prose to suit the
     # renderer.
-    WIDOW = LEAD
+    WIDOW = LEAD * 0.4
 
     def space(n):
         nonlocal y, ops
