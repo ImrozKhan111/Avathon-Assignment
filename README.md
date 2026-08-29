@@ -313,6 +313,20 @@ Stated plainly rather than left to be discovered:
 
   `TRIAGE_LOG=off` silences them; `TRIAGE_LOG=path` appends to a file. Answers go to stdout
   and logs to stderr, so piping output stays clean.
+- **Evals are not regression testing, and there is no CI.** The nine suites assert
+  hand-written cases at a point in time. Nothing persists a result, so no run is ever compared
+  against the last one; nothing measures latency or throughput; and there are no static gates
+  — `eval/harness.py` never exits non-zero, so a collapse would print and pass. Real
+  regression testing needs a results database keyed by commit, per-task accuracy thresholds,
+  and latency and throughput budgets that fail the build. There is no CI config at all, and
+  the five suites that would catch a *model* regression (gate, planner, sql, synth, e2e) make
+  live calls, so they run when someone remembers — exactly where such a regression hides. The
+  deterministic three prove the compiler still compiles and say nothing about routing.
+- **No UAT.** The HITL path works and has never been used: 192 mentions sit at
+  `pending_sme` and **zero** have ever been adjudicated by a person. No domain expert has
+  reviewed a single answer, so every quality claim here is the system marking its own
+  homework against cases I wrote — and whether "Endo" resolved to the right registrant is
+  not my judgement to make.
 - **The catalogue is unversioned.** `catalog/catalog.yaml` is editable without touching code,
   which is the point — but it carries no version and has no migration path. Renaming a metric
   silently invalidates every stored plan and eval case naming it, and nothing detects the

@@ -13,8 +13,12 @@ import sys
 import zlib
 
 PAGE_W, PAGE_H = 595.28, 841.89          # A4 points
-MARGIN_X, MARGIN_TOP, MARGIN_BOT = 48, 52, 46
-BODY, LEAD = 9.6, 12.4
+# Tighter than default, because 11pt is the brief's floor and the page budget is
+# two: the room has to come from margins and leading, never from the type size.
+MARGIN_X, MARGIN_TOP, MARGIN_BOT = 40, 42, 36
+# 11pt is the brief's stated minimum, not a design choice — it was 9.6pt and
+# that is a requirement violation no reviewer would have to look hard for.
+BODY, LEAD = 11.0, 12.9
 
 # Standard AFM advance widths, /1000 em, for ASCII 32..126.
 _HELV = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,
@@ -142,11 +146,11 @@ def build(md: str) -> bytes:
 
     for s in blocks(md):
         if not s.strip():
-            space(LEAD * 0.42); continue
+            space(LEAD * 0.3); continue
         if s.startswith("# "):
-            space(LEAD * 1.5); emit(spans(s[2:]), 14, True, MARGIN_X); space(LEAD * 0.5)
+            space(LEAD * 1.15); emit(spans(s[2:]), 14.5, True, MARGIN_X); space(LEAD * 0.35)
         elif s.startswith("## "):
-            space(LEAD * 1.25); emit(spans(s[3:]), 10.6, True, MARGIN_X); space(LEAD * 0.35)
+            space(LEAD * 0.95); emit(spans(s[3:]), 11.6, True, MARGIN_X); space(LEAD * 0.22)
         elif s.startswith("- "):
             for i, ln in enumerate(wrap(spans(s[2:]), BODY, avail - 14)):
                 space(LEAD)
