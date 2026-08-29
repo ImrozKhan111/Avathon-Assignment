@@ -443,13 +443,32 @@ def extract_risk_factors(text: str) -> str:
     in Item 7A. So: enumerate every 1A start and every plausible terminator, and keep the
     (start, end) pair spanning the most text. The real section is by far the longest.
     """
+    # `|` is in the separator class because a 10-K's table of contents is an HTML TABLE,
+    # and cells are rendered as delimited columns rather than flattened into a word run —
+    # "Item 1A. | | Risk Factors | | | 26 |". Without it the pattern matches nothing and the
+    # extraction returns an empty section, silently.
+    def in_a_table_row(i: int) -> bool:
+        """A match inside a rendered table row is a table-of-contents entry.
+
+        The docstring above already warns that the TOC repeats every item heading, and the
+        old guard relied on the TOC flattening into prose. Rendering table cells as delimited
+        columns made "Item 1A. | | Risk Factors | | | 26 |" look MORE like a heading than the
+        real one, so the guard inverted: on one 10-K the extraction landed on the TOC row and
+        returned eleven words. A cell delimiter on the line is the signal that this is a row.
+        """
+        line_start = text.rfind("\n", 0, i) + 1
+        line_end = text.find("\n", i)
+        line = text[line_start: line_end if line_end != -1 else len(text)]
+        return "|" in line
+
     starts = [m.start() for m in
-              re.finditer(r"Item\s*1A[.:\s—–-]{0,4}\s*Risk\s*Factors", text, re.I)]
+              re.finditer(r"Item\s*1A[.:|\s—–-]{0,8}\s*Risk\s*Factors", text, re.I)
+              if not in_a_table_row(m.start())]
     if not starts:
         return ""
     enders = [m.start() for m in re.finditer(
-        r"Item\s*1B[.:\s—–-]{0,4}\s*Unresolved|Item\s*2[.:\s—–-]{0,4}\s*Propert"
-        r"|Item\s*7[.:\s—–-]{0,4}\s*Management|Item\s*7A[.:\s—–-]{0,4}\s*Quantitative",
+        r"Item\s*1B[.:|\s—–-]{0,8}\s*Unresolved|Item\s*2[.:|\s—–-]{0,8}\s*Propert"
+        r"|Item\s*7[.:|\s—–-]{0,8}\s*Management|Item\s*7A[.:|\s—–-]{0,8}\s*Quantitative",
         text, re.I)]
     # A cross-reference reads "Item 1A. Risk Factors for a description of..." -- lowercase
     # continuation. The real heading is followed by a capitalised sentence or subheading.
@@ -472,11 +491,25 @@ def supply_risk_paragraphs(section: str, min_words: int = 40) -> list[str]:
     """Keep only paragraphs that actually bear on supply chain. A 10-K risk section runs
     30k+ words, most of it about tax, litigation, and share price -- indexing all of it
     would bury the retrievable signal."""
-    paras = [p.strip() for p in re.split(r"\n\s*\n", section)]
+    # Consecutive short blocks are merged up to `min_words` before filtering. The filter was
+    # written when `</p>` flattened to a single newline, so several paragraphs ran together
+    # into one large block; making each `<p>` its own block put most of them under the floor
+    # and dropped them — 49% of the risk sections, and 100% of one. Merging restores the UNIT
+    # the threshold was chosen for, which is the honest fix; lowering the threshold would be
+    # fitting a constant to reproduce a previous artefact.
+    raw = [p.strip() for p in re.split(r"\n\s*\n", section) if p.strip()]
+    paras, buf = [], []
+    for p in raw:
+        buf.append(p)
+        if sum(len(b.split()) for b in buf) >= min_words:
+            paras.append(" ".join(buf))
+            buf = []
+    if buf:
+        paras.append(" ".join(buf))
+
     out = []
     for p in paras:
-        w = p.split()
-        if len(w) < min_words:
+        if len(p.split()) < min_words:
             continue
         if len(_SUPPLY_RISK.findall(p)) >= 2:
             out.append(re.sub(r"\s+", " ", p))

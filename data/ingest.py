@@ -326,6 +326,34 @@ def chunk_document(text: str, doc_type: str,
     return out
 
 
+def document_source(doc_id: str, doc_type: str, fallback_path: str = "") -> str:
+    """The markup a document was made from — the ONLY source the build reads.
+
+    `data/raw_html/*.html.gz` is what EDGAR served: 21 MB of markup committed as 1.9 MB.
+    Everything about a document is derived from it, and there is no fallback, deliberately.
+    A fallback is how the build came to depend on which files happened to be present — the
+    same commit produced 884 chunks or 792 depending on local state. Missing markup is now
+    an error that names the command to fix it.
+
+    A supply agreement is parsed whole: the exhibit IS the document. A 10-K is not — 4.5 MB
+    of governance, financials and exhibits around the risk section — so `extract_risk_factors`
+    finds Item 1A first. That extraction works on flattened text, so filings are flattened
+    before the tree reads them.
+    """
+    raw = os.path.join(HERE, "raw_html", doc_id + ".html.gz")
+    if not os.path.exists(raw):
+        raise SystemExit(
+            f"missing markup for {doc_id}: {os.path.relpath(raw)}\n"
+            f"  The markup is the only source. Run: python -m data.fetch_raw")
+    with gzip.open(raw, "rt", encoding="utf-8", errors="ignore") as f:
+        markup = f.read()
+    if doc_type == "supply_agreement":
+        return markup
+    from data.fetch_docs import extract_risk_factors, html_to_text, supply_risk_paragraphs
+    return "\n\n".join(supply_risk_paragraphs(extract_risk_factors(html_to_text(
+        markup.encode("utf-8", "ignore")))))
+
+
 def load_documents(alias_map: dict) -> tuple[list[dict], list[dict]]:
     manifest_path = os.path.join(SOURCES, "doc_manifest.json")
     manifest = json.load(open(manifest_path)) if os.path.exists(manifest_path) else {}
@@ -338,32 +366,25 @@ def load_documents(alias_map: dict) -> tuple[list[dict], list[dict]]:
         for e in entries:
             meta_by_id[e["doc_id"]] = e
 
+    # Documents are discovered from the MARKUP, which is the only source. Listing
+    # `data/corpus/*.txt` instead meant the set of documents was decided by derived files —
+    # so deleting a text file silently dropped a document whose markup was still committed.
     present = []
-    for folder, doc_type in folders.items():
-        d = os.path.join(CORPUS, folder)
-        if not os.path.isdir(d):
+    raw_dir = os.path.join(HERE, "raw_html")
+    for fn in sorted(os.listdir(raw_dir) if os.path.isdir(raw_dir) else []):
+        if not fn.endswith(".html.gz"):
             continue
-        for fn in sorted(os.listdir(d)):
-            if fn.endswith(".txt"):
-                present.append((os.path.join(d, fn), fn[:-4], doc_type))
+        doc_id = fn[: -len(".html.gz")]
+        meta = meta_by_id.get(doc_id)
+        if not meta:
+            continue
+        present.append((os.path.join(raw_dir, fn), doc_id, meta["doc_type"]))
 
     firm_by_doc = link_documents_to_firms(
         [meta_by_id.get(doc_id, {"doc_id": doc_id}) for _, doc_id, _ in present], alias_map)
 
     for path, doc_id, doc_type in present:
-        # `data/corpus/*.txt` is the single source, and deliberately the ONLY one.
-        #
-        # This briefly preferred `data/raw_html/` when that directory existed, which made the
-        # build depend on an untracked path: the same commit produced 884 chunks with the
-        # directory absent and 792 with it partly filled. A build whose output depends on
-        # what happens to be lying around is not reproducible, and reproducibility is the
-        # entire reason the snapshot under data/sources/ is committed at all.
-        #
-        # Reading the markup is better — a <p> IS a paragraph, where flattened text has to
-        # be guessed at. `doctree.from_html` implements it and is tested. Switching to it is
-        # a corpus change: re-fetch every document, commit the markup, and drop this path.
-        # Half of each is worse than either.
-        text = open(path).read()
+        text = document_source(doc_id, doc_type)
         meta = meta_by_id.get(doc_id, {})
         cs = chunk_document(text, doc_type)
         docs.append({

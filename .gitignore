@@ -19,10 +19,12 @@ data/sources/fda_firms.json
 
 *.tmp
 
-# The build reads data/corpus/*.txt and nothing else. If markup is ever fetched, it must
-# be fetched for EVERY document and committed in one change — a corpus half in one format
-# and half in another makes the build depend on which files happen to be present.
-data/raw_html/
+# NOT ignored, deliberately: data/raw_html/*.html.gz — the markup EDGAR served, and the only
+# source the build reads. 21 MB compressed to 1.9 MB.
+
+# data/corpus/ is no longer a source. It was the flattened text, which is what the build now
+# produces from the markup rather than reads.
+data/corpus/
 
 # NOT ignored, deliberately: data/extractions.json — the entity-extraction cache, keyed by
 # chunk content hash. ~900 KB, and regenerating it is 1,240 model calls (~5 minutes, a few
