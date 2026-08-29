@@ -138,3 +138,57 @@ def test_resolved_and_raw_dimensions_are_marked_in_both_modes(sliced):
             assert "RAW feed text" in out
         if "firms.name" in out:
             assert "RESOLVED entity" in out
+
+
+# ---------------------------------------------------------------- the build-time profile
+def test_a_column_is_findable_by_the_values_inside_it():
+    """The whole point of profiling. `classification` is not a word anyone uses; `Class I` is,
+    and it lives in the data rather than in `catalog.py`. Matching on identifiers alone can
+    only serve questions already phrased in schema vocabulary."""
+    from triage.catalog_index import profile_text
+    assert "Class I" in profile_text("recalls.classification")
+    assert "Injection" in profile_text("shortages.dosage_form")
+
+
+def test_the_index_works_with_no_profile_at_all():
+    """A clean clone can index the catalogue before anything is built. Missing profile data
+    degrades REACH — it must never break correctness, so this asserts the fallback rather
+    than assuming it."""
+    import triage.catalog_index as ci
+    saved = ci._PROFILE
+    try:
+        ci._PROFILE = {"tables": {}}
+        entries = ci.build_entries()
+        assert len(entries) == (len(catalog.METRICS) + len(catalog.measure_columns())
+                                + len(catalog.DIMENSIONS) + len(catalog.FILTERS))
+        idx = ci.CatalogueIndex(stuff_below=0)
+        assert idx.select("which firms have the most shortages").metrics
+    finally:
+        ci._PROFILE = saved
+
+
+def test_profiled_text_never_leaks_free_text_columns():
+    """A sample of `reason_for_recall` is a paragraph. Indexing one would swamp every other
+    entry's term weights, so free-text columns are profiled without values by design."""
+    from triage.catalog_index import profile_text
+    assert len(profile_text("recalls.reason_for_recall").split()) < 25
+
+
+def test_dense_retrieval_is_a_seam_that_is_off_by_default():
+    """Off because it was measured, not because it is unfinished: LSA learns co-occurrence
+    from the corpus it is given, and 126 short entries cannot teach it that `injectable`
+    means `Injection`. The fusion stays wired so a real embedder is a constructor argument."""
+    import triage.catalog_index as ci
+    assert ci.DENSE_WEIGHT == 0.0
+    idx = ci.CatalogueIndex(stuff_below=0)
+    assert idx.rank_hybrid("recalls by classification"), "sparse-only must still rank"
+
+    calls = []
+
+    def fake_embed(question, entries):
+        calls.append(question)
+        return [(entries[0].name, 1.0)]
+
+    hybrid = ci.CatalogueIndex(stuff_below=0, embed_fn=fake_embed)
+    assert hybrid.rank_hybrid("recalls by classification")
+    assert calls, "an embed_fn must actually be consulted"

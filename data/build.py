@@ -60,6 +60,7 @@ def main() -> int:
     from data import ingest
     ingest.main()
 
+    from data import profile_catalog
     from triage import db, graph
     from triage.entities import mentions
     from triage.extract import Cache, Extraction, Extractor, split_known
@@ -138,7 +139,11 @@ def main() -> int:
           f"{counts.get('pending_sme', 0)} awaiting review)")
     print(f"  graph      {s['entities']:>6} entities, {s['mentions']} mentions, "
           f"{s['chunks_covered']} chunks covered")
+    # The catalogue's own index text, profiled from the data that was just loaded. Build time
+    # rather than question time: the prompt must not depend on a database scan, and a clean
+    # clone has to be able to index the catalogue from committed files alone.
     con.close()
+    profile_catalog.main()
     return 0
 
 

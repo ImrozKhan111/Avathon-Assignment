@@ -1,0 +1,773 @@
+{
+ "tables": {
+  "chunks": {
+   "columns": [
+    {
+     "column": "chunks.chunk_id",
+     "distinct": 924,
+     "nulls": 0,
+     "role": "key"
+    },
+    {
+     "column": "chunks.doc_id",
+     "distinct": 20,
+     "nulls": 0,
+     "role": "key"
+    },
+    {
+     "column": "chunks.ord",
+     "distinct": 127,
+     "nulls": 0,
+     "range": [
+      0,
+      126
+     ],
+     "role": "ordinal"
+    },
+    {
+     "column": "chunks.heading",
+     "distinct": 410,
+     "nulls": 213,
+     "role": "categorical"
+    },
+    {
+     "column": "chunks.text",
+     "distinct": 918,
+     "nulls": 0,
+     "role": "text"
+    },
+    {
+     "column": "chunks.n_words",
+     "distinct": 347,
+     "nulls": 0,
+     "range": [
+      12,
+      591
+     ],
+     "role": "additive"
+    }
+   ],
+   "desc": "the retrievable passages those documents were split into",
+   "rows": 924
+  },
+  "documents": {
+   "columns": [
+    {
+     "column": "documents.doc_id",
+     "distinct": 20,
+     "nulls": 0,
+     "role": "key"
+    },
+    {
+     "column": "documents.doc_type",
+     "distinct": 2,
+     "nulls": 0,
+     "role": "categorical",
+     "values": [
+      "supply_agreement",
+      "risk_factors"
+     ]
+    },
+    {
+     "column": "documents.title",
+     "distinct": 20,
+     "nulls": 0,
+     "role": "text"
+    },
+    {
+     "column": "documents.firm_id",
+     "distinct": 6,
+     "nulls": 14,
+     "role": "key"
+    },
+    {
+     "column": "documents.registrant",
+     "distinct": 20,
+     "nulls": 0,
+     "role": "categorical",
+     "values": [
+      "Viatris Inc  (VTRS)  (CIK 0001792044)",
+      "TEVA PHARMACEUTICAL INDUSTRIES LTD  (TEVA, TEVJF)  (CIK 0000",
+      "SERACARE INC  (CIK 0001016608)",
+      "SCIOS INC  (CIK 0000726512)",
+      "SCICLONE PHARMACEUTICALS INC  (CIK 0000880771)",
+      "PRAECIS PHARMACEUTICALS INC  (CIK 0001033025)",
+      "PFIZER INC  (PFE)  (CIK 0000078003)",
+      "LIGAND PHARMACEUTICALS INC  (LGND, LGNDZ, LGNXZ, LGNYZ, LGNZ",
+      "INYX INC  (CIK 0001114241)",
+      "IMPAX LABORATORIES INC  (CIK 0001003642)",
+      "ICU MEDICAL INC/DE  (ICUI)  (CIK 0000883984)",
+      "HALSEY DRUG CO INC/NEW  (ACUR)  (CIK 0000786947)"
+     ]
+    },
+    {
+     "column": "documents.cik",
+     "distinct": 20,
+     "nulls": 0,
+     "role": "key"
+    },
+    {
+     "column": "documents.file_date",
+     "distinct": 19,
+     "nulls": 0,
+     "range": [
+      "2001-05-29",
+      "2025-02-27"
+     ],
+     "role": "date"
+    },
+    {
+     "column": "documents.source_url",
+     "distinct": 20,
+     "nulls": 0,
+     "role": "text"
+    },
+    {
+     "column": "documents.n_words",
+     "distinct": 20,
+     "nulls": 0,
+     "range": [
+      1533,
+      20981
+     ],
+     "role": "additive"
+    },
+    {
+     "column": "documents.n_chunks",
+     "distinct": 17,
+     "nulls": 0,
+     "range": [
+      9,
+      127
+     ],
+     "role": "additive"
+    }
+   ],
+   "desc": "source documents: supply agreements and 10-K supply-risk disclosures",
+   "rows": 20
+  },
+  "firms": {
+   "columns": [
+    {
+     "column": "firms.firm_id",
+     "distinct": 1440,
+     "nulls": 0,
+     "role": "key"
+    },
+    {
+     "column": "firms.name",
+     "distinct": 1440,
+     "nulls": 0,
+     "role": "categorical"
+    },
+    {
+     "column": "firms.norm_name",
+     "distinct": 1440,
+     "nulls": 0,
+     "role": "categorical"
+    },
+    {
+     "column": "firms.parent",
+     "distinct": 4,
+     "nulls": 1433,
+     "role": "categorical",
+     "values": [
+      "Viatris",
+      "Pfizer",
+      "wholly owned",
+      "Prestige Consumer Healthcare"
+     ]
+    },
+    {
+     "column": "firms.n_aliases",
+     "distinct": 7,
+     "nulls": 0,
+     "range": [
+      1,
+      7
+     ],
+     "role": "additive"
+    },
+    {
+     "column": "firms.is_registrant",
+     "distinct": 2,
+     "nulls": 0,
+     "role": "flag",
+     "values": [
+      "0",
+      "1"
+     ]
+    },
+    {
+     "column": "firms.cik",
+     "distinct": 6,
+     "nulls": 1434,
+     "role": "key"
+    }
+   ],
+   "desc": "pharmaceutical companies, resolved from the many spellings the feeds publish",
+   "rows": 1440
+  },
+  "products": {
+   "columns": [
+    {
+     "column": "products.product_ndc",
+     "distinct": 341,
+     "nulls": 0,
+     "role": "key"
+    },
+    {
+     "column": "products.firm_id",
+     "distinct": 11,
+     "nulls": 0,
+     "role": "key"
+    },
+    {
+     "column": "products.labeler_name",
+     "distinct": 21,
+     "nulls": 0,
+     "role": "categorical",
+     "values": [
+      "Upsher-Smith Laboratories, LLC",
+      "Sanofi-Aventis U.S. LLC",
+      "sanofi-aventis U.S. LLC",
+      "Smith & Nephew Medical Ltd",
+      "Upsher-Smith laboratories, LLC",
+      "Upsher-Smith Laboratories,LLC",
+      "Smith Amish, LLC",
+      "Sanofi-Aventis Deutschland GmbH",
+      "Upsher-Smith Laboratories, Inc.",
+      "Macfarlan Smith Limited",
+      "UPSHER-SMITH LABORATORIES, LLC",
+      "Smith & Nephew Medical Ltd."
+     ]
+    },
+    {
+     "column": "products.labeler_code",
+     "distinct": 19,
+     "nulls": 0,
+     "role": "key"
+    },
+    {
+     "column": "products.generic_name",
+     "distinct": 125,
+     "nulls": 0,
+     "role": "categorical",
+     "values": [
+      "enoxaparin sodium",
+      "Topiramate",
+      "Warfarin Sodium",
+      "Deflazacort",
+      "potassium chloride",
+      "Isotretinoin",
+      "Fluphenazine Hydrochloride",
+      "Morphine Sulfate",
+      "insulin glargine",
+      "Potassium Chloride",
+      "Olanzapine",
+      "Naproxen Sodium"
+     ]
+    },
+    {
+     "column": "products.norm_drug",
+     "distinct": 118,
+     "nulls": 0,
+     "role": "categorical",
+     "values": [
+      "enoxaparin sodium",
+      "potassium chloride",
+      "topiramate",
+      "warfarin sodium",
+      "morphine sulfate",
+      "deflazacort",
+      "isotretinoin",
+      "fluphenazine hydrochloride",
+      "diltiazem hydrochloride",
+      "olanzapine",
+      "naproxen sodium",
+      "lisinopril"
+     ]
+    },
+    {
+     "column": "products.brand_name",
+     "distinct": 137,
+     "nulls": 10,
+     "role": "categorical",
+     "values": [
+      "Lovenox",
+      "Morphine Sulfate",
+      "Jantoven",
+      "Isotretinoin",
+      "Fluphenazine Hydrochloride",
+      "Diltiazem Hydrochloride",
+      "Topiramate",
+      "Enoxaparin sodium",
+      "Zestril",
+      "Olanzapine",
+      "Haloperidol",
+      "QUDEXY XR"
+     ]
+    },
+    {
+     "column": "products.dosage_form",
+     "distinct": 32,
+     "nulls": 0,
+     "role": "categorical",
+     "values": [
+      "TABLET",
+      "TABLET, FILM COATED",
+      "INJECTION, SOLUTION",
+      "CAPSULE, EXTENDED RELEASE",
+      "INJECTION",
+      "TABLET, EXTENDED RELEASE",
+      "TABLET, FILM COATED, EXTENDED RELEASE",
+      "CREAM",
+      "CAPSULE, LIQUID FILLED",
+      "POWDER",
+      "INJECTION, SOLUTION, CONCENTRATE",
+      "CAPSULE"
+     ]
+    },
+    {
+     "column": "products.route",
+     "distinct": 11,
+     "nulls": 14,
+     "role": "categorical",
+     "values": [
+      "ORAL",
+      "SUBCUTANEOUS",
+      "TOPICAL",
+      "INTRAVENOUS",
+      "INTRAVENOUS, SUBCUTANEOUS",
+      "RESPIRATORY (INHALATION)",
+      "OPHTHALMIC",
+      "VAGINAL",
+      "TRANSDERMAL",
+      "NASAL",
+      "AURICULAR (OTIC)"
+     ]
+    },
+    {
+     "column": "products.marketing_category",
+     "distinct": 10,
+     "nulls": 0,
+     "role": "categorical",
+     "values": [
+      "ANDA",
+      "NDA",
+      "BLA",
+      "NDA AUTHORIZED GENERIC",
+      "OTC MONOGRAPH DRUG",
+      "DRUG FOR FURTHER PROCESSING",
+      "BULK INGREDIENT",
+      "BULK INGREDIENT FOR HUMAN PRESCRIPTION COMPOUNDING",
+      "UNAPPROVED DRUG OTHER",
+      "UNAPPROVED DRUG FOR USE IN DRUG SHORTAGE"
+     ]
+    },
+    {
+     "column": "products.product_type",
+     "distinct": 4,
+     "nulls": 0,
+     "role": "categorical",
+     "values": [
+      "HUMAN PRESCRIPTION DRUG",
+      "HUMAN OTC DRUG",
+      "BULK INGREDIENT",
+      "DRUG FOR FURTHER PROCESSING"
+     ]
+    },
+    {
+     "column": "products.marketing_start_date",
+     "distinct": 146,
+     "nulls": 0,
+     "range": [
+      "1976-01-01",
+      "2026-08-03"
+     ],
+     "role": "date"
+    }
+   ],
+   "desc": "marketed drug listings at NDC level \u2014 dose form, route, marketing category",
+   "rows": 341
+  },
+  "recalls": {
+   "columns": [
+    {
+     "column": "recalls.recall_number",
+     "distinct": 17897,
+     "nulls": 0,
+     "role": "key"
+    },
+    {
+     "column": "recalls.firm_id",
+     "distinct": 1375,
+     "nulls": 0,
+     "role": "key"
+    },
+    {
+     "column": "recalls.recalling_firm",
+     "distinct": 1654,
+     "nulls": 0,
+     "role": "categorical"
+    },
+    {
+     "column": "recalls.classification",
+     "distinct": 3,
+     "nulls": 0,
+     "role": "categorical",
+     "values": [
+      "Class II",
+      "Class I",
+      "Class III"
+     ]
+    },
+    {
+     "column": "recalls.status",
+     "distinct": 3,
+     "nulls": 0,
+     "role": "categorical",
+     "values": [
+      "Terminated",
+      "Ongoing",
+      "Completed"
+     ]
+    },
+    {
+     "column": "recalls.reason_for_recall",
+     "distinct": 4436,
+     "nulls": 0,
+     "role": "text"
+    },
+    {
+     "column": "recalls.product_description",
+     "distinct": 17763,
+     "nulls": 0,
+     "role": "text"
+    },
+    {
+     "column": "recalls.norm_drug",
+     "distinct": 13171,
+     "nulls": 0,
+     "role": "categorical"
+    },
+    {
+     "column": "recalls.distribution_pattern",
+     "distinct": 1301,
+     "nulls": 4,
+     "role": "text"
+    },
+    {
+     "column": "recalls.voluntary_mandated",
+     "distinct": 2,
+     "nulls": 35,
+     "role": "categorical",
+     "values": [
+      "Voluntary: Firm initiated",
+      "FDA Mandated"
+     ]
+    },
+    {
+     "column": "recalls.product_quantity",
+     "distinct": 11266,
+     "nulls": 2642,
+     "role": "text"
+    },
+    {
+     "column": "recalls.city",
+     "distinct": 876,
+     "nulls": 2,
+     "role": "categorical"
+    },
+    {
+     "column": "recalls.state",
+     "distinct": 49,
+     "nulls": 1084,
+     "role": "categorical",
+     "values": [
+      "NJ",
+      "FL",
+      "IL",
+      "CA",
+      "NY",
+      "TN",
+      "TX",
+      "NC",
+      "WA",
+      "PA",
+      "OH",
+      "AZ"
+     ]
+    },
+    {
+     "column": "recalls.country",
+     "distinct": 24,
+     "nulls": 1,
+     "role": "categorical",
+     "values": [
+      "United States",
+      "Canada",
+      "India",
+      "China",
+      "Mexico",
+      "Jordan",
+      "Germany",
+      "Spain",
+      "Vietnam",
+      "Guyana",
+      "Turkey",
+      "United Arab Emirates"
+     ]
+    },
+    {
+     "column": "recalls.recall_initiation_date",
+     "distinct": 2610,
+     "nulls": 0,
+     "range": [
+      "2006-02-24",
+      "2026-08-05"
+     ],
+     "role": "date"
+    },
+    {
+     "column": "recalls.center_classification_date",
+     "distinct": 2391,
+     "nulls": 0,
+     "range": [
+      "2012-06-11",
+      "2026-08-19"
+     ],
+     "role": "date"
+    },
+    {
+     "column": "recalls.termination_date",
+     "distinct": 1642,
+     "nulls": 3094,
+     "range": [
+      "2012-07-05",
+      "2026-07-30"
+     ],
+     "role": "date"
+    },
+    {
+     "column": "recalls.report_date",
+     "distinct": 732,
+     "nulls": 0,
+     "range": [
+      "2012-06-20",
+      "2026-08-19"
+     ],
+     "role": "date"
+    }
+   ],
+   "desc": "FDA enforcement/recall events, with severity classification and status",
+   "rows": 17897
+  },
+  "shortages": {
+   "columns": [
+    {
+     "column": "shortages.shortage_id",
+     "distinct": 1624,
+     "nulls": 0,
+     "role": "key"
+    },
+    {
+     "column": "shortages.firm_id",
+     "distinct": 129,
+     "nulls": 0,
+     "role": "key"
+    },
+    {
+     "column": "shortages.company_name",
+     "distinct": 132,
+     "nulls": 0,
+     "role": "categorical",
+     "values": [
+      "Hospira, Inc., a Pfizer Company",
+      "Fresenius Kabi USA, LLC",
+      "Hikma Pharmaceuticals USA, Inc.",
+      "Pfizer Inc.",
+      "Teva Pharmaceuticals USA, Inc.",
+      "Baxter Healthcare",
+      "Eugia US LLC",
+      "Sandoz Inc.",
+      "Accord Healthcare Inc.",
+      "Somerset Therapeutics, LLC",
+      "Otsuka ICU Medical LLC",
+      "Gland Pharma Limited"
+     ]
+    },
+    {
+     "column": "shortages.generic_name",
+     "distinct": 238,
+     "nulls": 0,
+     "role": "categorical",
+     "values": [
+      "Lisdexamfetamine Dimesylate Capsule",
+      "Amphetamine Aspartate Monohydrate, Amphetamine Sulfate, Dext",
+      "Lidocaine Hydrochloride Injection",
+      "Bupivacaine Hydrochloride Injection",
+      "Dexmedetomidine Hydrochloride Injection",
+      "Ropivacaine Hydrochloride Injection",
+      "Clonazepam Tablet",
+      "Dextrose Monohydrate 5% Injection",
+      "Carboplatin Injection",
+      "Methylphenidate Hydrochloride Tablet, Extended Release",
+      "Furosemide Injection",
+      "Rocuronium Bromide Injection"
+     ]
+    },
+    {
+     "column": "shortages.norm_drug",
+     "distinct": 224,
+     "nulls": 0,
+     "role": "categorical",
+     "values": [
+      "lisdexamfetamine dimesylate",
+      "amphetamine aspartate monohydrate amphetamine sulfate dextro",
+      "lidocaine hydrochloride",
+      "bupivacaine hydrochloride",
+      "dexmedetomidine hydrochloride",
+      "ropivacaine hydrochloride",
+      "clonazepam",
+      "dextrose monohydrate 5",
+      "carboplatin",
+      "methylphenidate hydrochloride",
+      "furosemide",
+      "morphine sulfate"
+     ]
+    },
+    {
+     "column": "shortages.dosage_form",
+     "distinct": 25,
+     "nulls": 17,
+     "role": "categorical",
+     "values": [
+      "Injection",
+      "Tablet",
+      "Capsule",
+      "Solution",
+      "Tablet, Chewable",
+      "Suppository",
+      "Oral Suspension",
+      "Ophthalmic Solution",
+      "Irrigant",
+      "Powder, For Solution",
+      "Oral Solution",
+      "Capsule, Extended Release"
+     ]
+    },
+    {
+     "column": "shortages.presentation",
+     "distinct": 1596,
+     "nulls": 0,
+     "role": "text"
+    },
+    {
+     "column": "shortages.status",
+     "distinct": 3,
+     "nulls": 0,
+     "role": "categorical",
+     "values": [
+      "Current",
+      "To Be Discontinued",
+      "Resolved"
+     ]
+    },
+    {
+     "column": "shortages.availability",
+     "distinct": 4,
+     "nulls": 447,
+     "role": "categorical",
+     "values": [
+      "Available",
+      "Unavailable",
+      "Limited Availability",
+      "Unvailable"
+     ]
+    },
+    {
+     "column": "shortages.shortage_reason",
+     "distinct": 8,
+     "nulls": 1192,
+     "role": "categorical",
+     "values": [
+      "Other",
+      "Demand increase for the drug",
+      "Discontinuation of the manufacture of the drug",
+      "Shortage of an active ingredient",
+      "Delay in shipping of the drug",
+      "Requirements related to complying with good manufacturing pr",
+      "Shortage of an inactive ingredient component",
+      "Regulatory delay"
+     ]
+    },
+    {
+     "column": "shortages.therapeutic_category",
+     "distinct": 58,
+     "nulls": 0,
+     "role": "categorical",
+     "values": [
+      "Anesthesia",
+      "Psychiatry",
+      "Cardiovascular",
+      "Analgesia/Addiction",
+      "Anti-Infective",
+      "Oncology",
+      "Anesthesia, Pediatric",
+      "Endocrinology/Metabolism, Gastroenterology, Other, Pediatric",
+      "Neurology",
+      "Rheumatology",
+      "Neurology, Pediatric, Psychiatry",
+      "Endocrinology/Metabolism"
+     ]
+    },
+    {
+     "column": "shortages.package_ndc",
+     "distinct": 1576,
+     "nulls": 0,
+     "role": "key"
+    },
+    {
+     "column": "shortages.labeler_code",
+     "distinct": 179,
+     "nulls": 0,
+     "role": "key"
+    },
+    {
+     "column": "shortages.initial_posting_date",
+     "distinct": 198,
+     "nulls": 0,
+     "range": [
+      "2012-01-01",
+      "2026-08-25"
+     ],
+     "role": "date"
+    },
+    {
+     "column": "shortages.update_date",
+     "distinct": 134,
+     "nulls": 0,
+     "range": [
+      "2023-04-28",
+      "2026-08-26"
+     ],
+     "role": "date"
+    },
+    {
+     "column": "shortages.update_type",
+     "distinct": 3,
+     "nulls": 0,
+     "role": "categorical",
+     "values": [
+      "Reverified",
+      "New",
+      "Revised"
+     ]
+    }
+   ],
+   "desc": "FDA drug shortage records \u2014 what is short, why, and whether it is resolved",
+   "rows": 1624
+  }
+ }
+}

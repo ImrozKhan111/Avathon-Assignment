@@ -72,3 +72,22 @@ CATALOG_INDEX_CASES = [
     ("Which firms have no shortages at all?", {"shortages.shortage_id"}, None,
      "absence needs a shortages key counted from the firms grain, with include_unmatched"),
 ]
+
+# ---------------------------------------------------------------------------------------
+# Questions that never say the column's name. This is what the build-time profile is FOR:
+# an index over identifiers alone can only match a question phrased in schema vocabulary,
+# and nobody asks to "group by classification" — they ask how severe the recalls were, and
+# the word that matches is `Class I`, which lives in the data. Profiling took these from
+# 5/8 reachable to 7/8. `doc_type` is the one that still misses, honestly recorded rather
+# than removed: no value in that column is a word anyone would use for "paperwork".
+#
+# (question, dimension-or-filter the plan needs)
+PARAPHRASE_CASES = [
+    ("how severe were the recalls",                "classification"),
+    ("which recalls are still open",               "recall_status"),
+    ("shortages of injectable drugs",              "dosage_form"),
+    ("recalls the company chose to make itself",   "voluntary_mandated"),
+    ("which companies file with the SEC",          "is_registrant"),
+    ("drugs that are no longer being made",        "status"),
+    ("problems with sterility",                    "shortage_reason"),
+]

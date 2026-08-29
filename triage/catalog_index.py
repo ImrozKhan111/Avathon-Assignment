@@ -43,11 +43,14 @@ acceptable. Recall is measured in `eval/run_catalog_index.py`, and it is measure
 is now the thing most likely to be wrong.
 """
 from __future__ import annotations
+import json
 import math
+import os
 import re
 from dataclasses import dataclass, field
 
 from . import catalog
+from .retrieval import rrf
 from .text import tokens as _stemmed
 
 # Below this many entries, slicing is not worth its own failure mode: the whole catalogue is
@@ -73,6 +76,31 @@ DESC_WEIGHT = 1.0
 # `cik` filter is three tokens, so one shared token scored it above a metric that contains
 # the same token twice in a fuller description.
 MIN_NORM_TOKENS = 8
+
+# Hybrid retrieval over the catalogue. Sparse leads because a question phrased in schema
+# vocabulary must still match exactly; dense would be reach for the ones that are not.
+#
+# DENSE IS OFF, and the measurement is the reason. Swept against both the retrieval cases and
+# a set of deliberately paraphrased questions ("how severe were the recalls" for
+# `classification`):
+#
+#     dense weight   gold cases   paraphrase reached   in top-10
+#       0.0 (off)       19/19            7/8              6/8
+#       0.4             19/19            7/8              6/8
+#       0.8             18/19            7/8              5/8
+#
+# It buys nothing and eventually costs. The reason is structural, not a tuning failure: LSA
+# learns which terms CO-OCCUR, from the corpus it is given, and 126 short catalogue entries is
+# a thin corpus. It can relate `recall` to `classification` because they appear together; it
+# cannot relate `injectable` to `Injection`, because nothing in the catalogue ever writes the
+# first word. No weight fixes that.
+#
+# What DID buy reach was giving entries real descriptions — the build-time profile below —
+# which took paraphrase coverage from 5/8 to 7/8. Genuine paraphrase beyond that needs a real
+# embedder, and `embed_fn` is the seam: pass one and the fusion is already wired.
+SPARSE_WEIGHT = 1.0
+DENSE_WEIGHT = 0.0
+DENSE_POOL = 40
 
 _TOKEN = re.compile(r"[a-z0-9]+")
 
@@ -126,6 +154,43 @@ def _table_of(column_expr: str) -> str:
     return m.group(1) if m else ""
 
 
+_PROFILE: dict | None = None
+
+
+def profile() -> dict:
+    """The build-time database profile, if it has been built.
+
+    Loaded lazily and tolerated when absent: a clean clone can index the catalogue before
+    anything has been built, it just indexes identifiers alone — the behaviour this file had
+    before profiling existed. Missing data degrades reach, never correctness.
+    """
+    global _PROFILE
+    if _PROFILE is None:
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "data", "catalog_profile.json")
+        try:
+            with open(path) as f:
+                _PROFILE = json.load(f)
+        except (OSError, ValueError):
+            _PROFILE = {"tables": {}}
+    return _PROFILE
+
+
+def profile_text(qualified: str) -> str:
+    """What is actually IN a column, as searchable text: its role, and the values a person
+    would name. Nobody asks to "group by classification" — they ask how severe the recalls
+    were, and the word that matches is `Class I`, which lives in the data and not in the
+    schema. This is the reach an identifier-only index cannot have."""
+    table, _, _col = qualified.partition(".")
+    t = profile().get("tables", {}).get(table, {})
+    col = next((c for c in t.get("columns", []) if c["column"] == qualified), {})
+    parts = [t.get("desc", ""), col.get("role", "")]
+    parts += [str(v) for v in col.get("values", [])]
+    if "range" in col:
+        parts += [str(v) for v in col["range"]]
+    return " ".join(p for p in parts if p)
+
+
 def build_entries() -> list[Entry]:
     """Every addressable thing in the semantic layer, as one searchable list.
 
@@ -146,16 +211,15 @@ def build_entries() -> list[Entry]:
         table = col.split(".", 1)[0]
         out.append(Entry("column", col,
                          name_text=" ".join(_split_identifier(col.replace(".", " ")) + [table]),
-                         desc_text=f"{catalog.role(col)} column of {table}",
-                         table=table, grain=table))
+                         desc_text=profile_text(col), table=table, grain=table))
     for name, col in catalog.DIMENSIONS.items():
         out.append(Entry("dimension", name,
                          name_text=" ".join(_split_identifier(name) + _split_identifier(col)),
-                         desc_text="", table=_table_of(col)))
+                         desc_text=profile_text(col), table=_table_of(col)))
     for name, col in catalog.FILTERS.items():
         out.append(Entry("filter", name,
                          name_text=" ".join(_split_identifier(name) + _split_identifier(col)),
-                         desc_text="", table=_table_of(col)))
+                         desc_text=profile_text(col), table=_table_of(col)))
     return out
 
 
@@ -221,10 +285,54 @@ class CatalogueIndex:
     Built once per process — the catalogue changes only when someone edits `catalog.py`.
     """
 
-    def __init__(self, stuff_below: int = STUFF_BELOW_ENTRIES):
+    def __init__(self, stuff_below: int = STUFF_BELOW_ENTRIES, embed_fn=None):
         self.entries = build_entries()
+        self.embed_fn = embed_fn
+        self._lsa = None
         self.idf = _idf(self.entries)
         self.stuff_below = stuff_below
+
+    @property
+    def lsa(self):
+        """A dense index over the same entry texts, built lazily and only once.
+
+        Deliberately the SAME machinery the document retriever uses (TF-IDF -> truncated SVD,
+        numpy, no network), so there is one dense implementation in the repo rather than two.
+        The value of a dense side here is smaller than it is over documents and it is worth
+        being plain about why: LSA learns which terms co-occur, and it can only learn that
+        from the corpus it is given. 126 short catalogue entries is a thin corpus, so it
+        relates `recall`/`classification` (they appear together) but cannot relate
+        `injectable` to `Injection` — nothing in the catalogue ever writes the first word.
+
+        Real paraphrase needs a real embedder, which is what `embed_fn` is for. The structure
+        is here so that swapping it in is a constructor argument rather than a rewrite.
+        """
+        if self._lsa is None:
+            from .retrieval import LsaIndex
+            texts = [e.text for e in self.entries]
+            self._lsa = LsaIndex.build([e.name for e in self.entries], texts)
+        return self._lsa
+
+    def rank_hybrid(self, question: str) -> list[tuple[Entry, float]]:
+        """Sparse and dense over the catalogue, fused by RANK rather than score.
+
+        Same reason as in document retrieval: IDF-overlap magnitudes and cosine similarities
+        do not share a scale, and normalising them against each other is the step that usually
+        goes wrong. RRF only needs the ordering.
+
+        Sparse leads. A question phrased in schema vocabulary must still match exactly, and
+        the dense side exists to add reach for the questions that are not — so it is weighted
+        below, not equal.
+        """
+        sparse = rank(self.entries, question, self.idf)
+        if not self.embed_fn and DENSE_WEIGHT <= 0:
+            return sparse            # nothing to fuse; do not pay for the SVD either
+        by_name = {e.name: e for e in self.entries}
+        dense_pairs = (self.embed_fn(question, self.entries) if self.embed_fn
+                       else self.lsa.search(question, k=DENSE_POOL))
+        fused = rrf([(e.name, sc) for e, sc in sparse], list(dense_pairs),
+                    weights=[SPARSE_WEIGHT, DENSE_WEIGHT])
+        return [(by_name[n], sc) for n, sc in fused if n in by_name]
 
     def full_slice(self) -> Slice:
         return Slice(metrics=list(catalog.METRICS), measure_columns=catalog.measure_columns(),
@@ -238,7 +346,7 @@ class CatalogueIndex:
             # for anyone whose catalogue still fits.
             return self.full_slice()
 
-        ranked = rank(self.entries, question, self.idf)
+        ranked = self.rank_hybrid(question)
         if not ranked:
             return self.full_slice()          # nothing matched; better broad than empty
 
