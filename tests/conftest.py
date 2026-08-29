@@ -129,6 +129,8 @@ _GATE_OK = {
     "question": "",
     "mentions": [],
     "rewritten_from_history": False,
+    "answers_clarification": False,
+    "chosen_option": 0,
     "notes": "",
 }
 

@@ -63,13 +63,19 @@ class GateResult:
     question: str                                        # reframed, self-contained, ONE
     mentions: list[str] = field(default_factory=list)    # SURFACES, unresolved on purpose
     rewritten: bool = False                              # did history change the question?
+    # Whether this turn answers a clarification WE asked, and which option it picked. Carried
+    # on the result rather than left in `raw` because the caller acts on it: it is the
+    # difference between resuming the pipeline and re-running it from the planner.
+    answers_clarification: bool = False
+    chosen_option: int = 0
     notes: list[str] = field(default_factory=list)
     raw: dict = field(default_factory=dict)              # the model's JSON, for the trace
 
     def as_trace(self) -> dict:
         return {"normalized": self.normalized, "question": self.question,
                 "mentions": self.mentions, "rewritten_from_history": self.rewritten,
-                "notes": self.notes}
+                "answers_clarification": self.answers_clarification,
+                "chosen_option": self.chosen_option, "notes": self.notes}
 
 
 # ---------------------------------------------------------------- normalisation
@@ -159,6 +165,14 @@ class GateOutput(BaseModel):
     question: str                # the reframed, self-contained question — exactly one
     mentions: list[str]          # entity SURFACES, unresolved
     rewritten_from_history: bool
+    # When the previous turn ASKED the user something, this says whether this turn answers it
+    # and which option was picked (1-based; 0 = not an answer). It is the gate's job because
+    # the gate is the only node that sees the conversation — and because "actually, never
+    # mind, show me shortages instead" has to keep working, which it only does if every reply
+    # still passes through here rather than being routed straight back to the agent that
+    # asked.
+    answers_clarification: bool
+    chosen_option: int
     notes: str                   # one short line on what changed and why
 
     @field_validator("mentions", mode="after")
@@ -267,4 +281,6 @@ class Gate:
 
         return GateResult(original=original, normalized=normalized, question=out.question,
                           mentions=out.mentions, rewritten=out.rewritten_from_history,
+                          answers_clarification=out.answers_clarification,
+                          chosen_option=out.chosen_option,
                           notes=notes, raw=out.model_dump())

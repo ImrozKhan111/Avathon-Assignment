@@ -70,6 +70,31 @@ gate:
        output is judged on one thing: can the question be understood with the conversation
        thrown away? A remaining "it", "they", "those" or "the same" means no.
 
+    4. ANSWERING OUR OWN QUESTION. When the conversation shows that WE asked the user to pick
+       between options — "which Abbott did you mean?" with a numbered list — decide whether
+       this turn is the answer.
+
+       Set `answers_clarification` true and `chosen_option` to the 1-based number they picked.
+
+       NAMING AN OPTION IS ANSWERING IT. If the reply matches one of the options in the list
+       — in whole or in part — it is an answer, even though it reads like a fresh question.
+       Given "1. Abbott Laboratories  2. Abbott Molecular Inc.", the reply "Abbott Molecular"
+       is option 2. So are "the second", "2", "molecular", and "the molecular one". Treating
+       that as a new question sends it back to the entity matcher, which could not tell those
+       firms apart a moment ago and will ask you the same question again — the user answered
+       and got re-asked.
+
+       Set it false with `chosen_option` 0 only when the turn genuinely ignores the question
+       and asks about something ELSE — a different company, a different measure, or an
+       explicit "never mind". Treating a new question as an answer would attach it to the
+       wrong entity, so when the reply matches no option, say so.
+
+       When you set it true, leave `question` as the ORIGINAL question we were trying to
+       answer, not the user's reply. "the first one" is not a question; the thing we still owe
+       them is "how many recalls does Abbott Laboratories have".
+
+       On every other turn: false and 0.
+
     Also report MENTIONS: the entity surface strings the question is about, exactly as written
     by the user or carried in from history ("Hospira", "Pfizer"). Do NOT resolve, correct,
     expand or canonicalise them — a separate entity linker does that and it is better at it

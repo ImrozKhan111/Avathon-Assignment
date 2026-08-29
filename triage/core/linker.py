@@ -361,6 +361,19 @@ class Mention:
 class Resolution:
     mentions: list[Mention] = field(default_factory=list)
 
+    @classmethod
+    def chosen(cls, surface: str, firm_id: str, name: str) -> "Resolution":
+        """A resolution the USER made, not the matcher.
+
+        Score 1.0 and a single candidate, because that is the truth of it: a person picked
+        this firm, so there is no ambiguity left to represent and nothing downstream should
+        treat it as a guess. The `how` trace records who decided, so a link that turns out
+        wrong can be traced to the answer rather than to the matcher.
+        """
+        return cls(mentions=[Mention(surface=surface, candidates=[
+            Candidate(firm_id=firm_id, name=name, match_tokens=name, score=1.0,
+                      how=[("user", "clarification", "chosen from the offered options")])])])
+
     def resolved(self) -> list[tuple[str, str]]:
         """(firm_id, surface) — the handoff shape the SQL agent expects."""
         return [(m.best.firm_id, m.surface) for m in self.mentions
