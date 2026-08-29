@@ -1,0 +1,376 @@
+# The governed catalogue — what may be asked of the structured side.
+#
+# Data, not code, for the same reason the prompts are: this is what a domain expert edits and
+# an engineer should not have to. Adding a metric, or making a column groupable, is a change
+# to this file alone.
+#
+# A dimension names its TABLE and COLUMN separately rather than carrying a resolved
+# `recalls.status` string. The qualified name is a consequence, so it is derived on load and
+# there is one place a column can be written down. It also makes the two awkward cases
+# explicit instead of implied:
+#
+#   * NAMES COLLIDE. Nine column names appear in more than one table — `status` is in both
+#     shortages and recalls, `norm_drug` in three, `firm_id` in five. `recall_status` exists
+#     only because of that, and now says so in the shape of its entry.
+#   * SOME ARE NOT COLUMNS. `posting_year` carries `expr` instead of `column`, rather than
+#     being spotted later by looking for a bracket in a string.
+#
+# Dimensions and filters are ALLOWLISTS, not the schema: 22 and 28 of 69 columns. Deriving
+# them from `tables` would make every column groupable, `reason_for_recall` included — which
+# returns one row per recall and still looks like an answer.
+limits:
+  default: 100
+  max: 1000
+tables:
+  firms:
+    desc: pharmaceutical companies, resolved from the many spellings the feeds publish
+    columns:
+      firm_id: text
+      name: text
+      norm_name: text
+      parent: text
+      n_aliases: int
+      is_registrant: int
+      cik: text
+  shortages:
+    desc: FDA drug shortage records — what is short, why, and whether it is resolved
+    columns:
+      shortage_id: text
+      firm_id: text
+      company_name: text
+      generic_name: text
+      norm_drug: text
+      dosage_form: text
+      presentation: text
+      status: text
+      availability: text
+      shortage_reason: text
+      therapeutic_category: text
+      package_ndc: text
+      labeler_code: text
+      initial_posting_date: date
+      update_date: date
+      update_type: text
+  recalls:
+    desc: FDA enforcement/recall events, with severity classification and status
+    columns:
+      recall_number: text
+      firm_id: text
+      recalling_firm: text
+      classification: text
+      status: text
+      reason_for_recall: text
+      product_description: text
+      norm_drug: text
+      distribution_pattern: text
+      voluntary_mandated: text
+      product_quantity: text
+      city: text
+      state: text
+      country: text
+      recall_initiation_date: date
+      center_classification_date: date
+      termination_date: date
+      report_date: date
+  products:
+    desc: marketed drug listings at NDC level — dose form, route, marketing category
+    columns:
+      product_ndc: text
+      firm_id: text
+      labeler_name: text
+      labeler_code: text
+      generic_name: text
+      norm_drug: text
+      brand_name: text
+      dosage_form: text
+      route: text
+      marketing_category: text
+      product_type: text
+      marketing_start_date: date
+  documents:
+    desc: 'source documents: supply agreements and 10-K supply-risk disclosures'
+    columns:
+      doc_id: text
+      doc_type: text
+      title: text
+      firm_id: text
+      registrant: text
+      cik: text
+      file_date: date
+      source_url: text
+      n_words: int
+      n_chunks: int
+  chunks:
+    desc: the retrievable passages those documents were split into
+    columns:
+      chunk_id: text
+      doc_id: text
+      ord: int
+      heading: text
+      text: text
+      n_words: int
+foreign_keys:
+- child: shortages
+  parent: firms
+  'on':
+  - firm_id
+  - firm_id
+- child: recalls
+  parent: firms
+  'on':
+  - firm_id
+  - firm_id
+- child: products
+  parent: firms
+  'on':
+  - firm_id
+  - firm_id
+- child: documents
+  parent: firms
+  'on':
+  - firm_id
+  - firm_id
+- child: chunks
+  parent: documents
+  'on':
+  - doc_id
+  - doc_id
+roles:
+  keys:
+  - chunk_id
+  - cik
+  - doc_id
+  - firm_id
+  - labeler_code
+  - package_ndc
+  - product_ndc
+  - recall_number
+  - shortage_id
+  flags:
+  - is_registrant
+  free_text:
+  - distribution_pattern
+  - presentation
+  - product_description
+  - product_quantity
+  - reason_for_recall
+  - source_url
+  - text
+  - title
+  overrides:
+    chunks.ord: ordinal
+agg_roles:
+  count:
+  - additive
+  - categorical
+  - date
+  - flag
+  - key
+  - ordinal
+  - text
+  count_distinct:
+  - additive
+  - categorical
+  - date
+  - flag
+  - key
+  - ordinal
+  sum:
+  - additive
+  - flag
+  avg:
+  - additive
+  - flag
+  min:
+  - additive
+  - date
+  - flag
+  - ordinal
+  max:
+  - additive
+  - date
+  - flag
+  - ordinal
+metrics:
+  shortage_count:
+    grain: shortages
+    sql: COUNT(*)
+    desc: number of shortage records
+  current_shortage_count:
+    grain: shortages
+    sql: SUM(CASE WHEN shortages.status = 'Current' THEN 1 ELSE 0 END)
+    desc: shortage records still open (status = Current)
+  avg_shortage_days:
+    grain: shortages
+    sql: AVG(julianday(shortages.update_date) - julianday(shortages.initial_posting_date))
+    desc: average days between first posting and latest update
+  reason_given_rate:
+    grain: shortages
+    sql: AVG(CASE WHEN shortages.shortage_reason IS NOT NULL THEN 1.0 ELSE 0.0 END)
+    desc: fraction of shortage records where FDA published a reason
+  recall_count:
+    grain: recalls
+    sql: COUNT(*)
+    desc: number of recall events
+  class_i_recall_count:
+    grain: recalls
+    sql: SUM(CASE WHEN recalls.classification = 'Class I' THEN 1 ELSE 0 END)
+    desc: Class I recalls — reasonable probability of serious harm
+  avg_recall_days_open:
+    grain: recalls
+    sql: AVG(julianday(recalls.termination_date) - julianday(recalls.recall_initiation_date))
+    desc: average days from recall initiation to termination
+dimensions:
+  firm:
+    table: firms
+    column: name
+  firm_id:
+    table: firms
+    column: firm_id
+  parent:
+    table: firms
+    column: parent
+  is_registrant:
+    table: firms
+    column: is_registrant
+  status:
+    table: shortages
+    column: status
+  therapeutic_category:
+    table: shortages
+    column: therapeutic_category
+  dosage_form:
+    table: shortages
+    column: dosage_form
+  drug:
+    table: shortages
+    column: norm_drug
+  generic_name:
+    table: shortages
+    column: generic_name
+  shortage_reason:
+    table: shortages
+    column: shortage_reason
+  posting_year:
+    table: shortages
+    expr: substr(initial_posting_date, 1, 4)
+  classification:
+    table: recalls
+    column: classification
+  recall_status:
+    table: recalls
+    column: status
+  recall_firm:
+    table: recalls
+    column: recalling_firm
+    raw_entity: true
+  state:
+    table: recalls
+    column: state
+  country:
+    table: recalls
+    column: country
+  recall_year:
+    table: recalls
+    expr: substr(recall_initiation_date, 1, 4)
+  voluntary_mandated:
+    table: recalls
+    column: voluntary_mandated
+  product_type:
+    table: products
+    column: product_type
+  marketing_category:
+    table: products
+    column: marketing_category
+  doc_type:
+    table: documents
+    column: doc_type
+  registrant:
+    table: documents
+    column: registrant
+    raw_entity: true
+filters:
+  firm:
+    table: firms
+    column: name
+  firm_id:
+    table: firms
+    column: firm_id
+  firm_norm:
+    table: firms
+    column: norm_name
+  parent:
+    table: firms
+    column: parent
+  is_registrant:
+    table: firms
+    column: is_registrant
+  status:
+    table: shortages
+    column: status
+  drug:
+    table: shortages
+    column: norm_drug
+  generic_name:
+    table: shortages
+    column: generic_name
+  dosage_form:
+    table: shortages
+    column: dosage_form
+  therapeutic_category:
+    table: shortages
+    column: therapeutic_category
+  shortage_reason:
+    table: shortages
+    column: shortage_reason
+  posting_date:
+    table: shortages
+    column: initial_posting_date
+  update_date:
+    table: shortages
+    column: update_date
+  classification:
+    table: recalls
+    column: classification
+  recall_status:
+    table: recalls
+    column: status
+  recall_firm:
+    table: recalls
+    column: recalling_firm
+  recall_reason:
+    table: recalls
+    column: reason_for_recall
+  recall_drug:
+    table: recalls
+    column: norm_drug
+  state:
+    table: recalls
+    column: state
+  country:
+    table: recalls
+    column: country
+  recall_date:
+    table: recalls
+    column: recall_initiation_date
+  termination_date:
+    table: recalls
+    column: termination_date
+  product_type:
+    table: products
+    column: product_type
+  marketing_category:
+    table: products
+    column: marketing_category
+  labeler_code:
+    table: products
+    column: labeler_code
+  doc_type:
+    table: documents
+    column: doc_type
+  registrant:
+    table: documents
+    column: registrant
+  cik:
+    table: documents
+    column: cik
