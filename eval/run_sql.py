@@ -47,9 +47,28 @@ def score_case(agent: SQLAgent, con, spec: dict) -> CaseResult:
         return case
 
     plan = out["plan"]
+    # A measure is scored by what it AGGREGATES, not by the alias the compiler derives:
+    # count(recalls.recall_number) and count(recalls.recall_number) reached two different
+    # ways are the same answer, and pinning the alias would test the compiler, not the model.
     metrics = set(plan.metric_strs())
+    measures = {f"{m.agg}:{m.column or 'rows'}{':distinct' if m.distinct else ''}"
+                for m in plan.measures}
     dims = set(plan.dimensions)
     fields = {f.field for f in plan.filters}
+
+    if "measures" in spec:
+        case.checks.append(expect_subset("measures", spec["measures"], measures))
+    if "measures_any" in spec:
+        hit = set(spec["measures_any"]) & measures
+        case.checks.append(check("measures_any", bool(hit),
+                                 f"want any of {sorted(spec['measures_any'])} got {sorted(measures)}"))
+    if "grain" in spec:
+        case.checks.append(check("grain", plan.grain == spec["grain"],
+                                 f"want {spec['grain']!r} got {plan.grain!r}"))
+    if "include_unmatched" in spec:
+        case.checks.append(check("include_unmatched",
+                                 plan.include_unmatched == spec["include_unmatched"],
+                                 f"want {spec['include_unmatched']} got {plan.include_unmatched}"))
 
     if "metrics" in spec:
         case.checks.append(expect_subset("metrics", spec["metrics"], metrics))

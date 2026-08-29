@@ -113,4 +113,40 @@ SQL_CASES = [
      "compiles": False,
      "why": "aggregating shortages across a join into recalls double-counts. The classic "
             "money bug, and the check exists precisely because the schema cannot see it"},
+
+    # ---------------------------------------------------------------- composed measures
+    # Only seven metrics are declared now; everything else is composed from a column at
+    # runtime. That moves work from the catalogue to the model, so it has to be measured:
+    # these questions have NO metric that fits, and the old answer would have been a refusal.
+    {"name": "count rows of a table with no metric",
+     "q": "How many marketed products are there?",
+     "measures_any": ["count:rows", "count:products.product_ndc:distinct",
+                      "count:products.product_ndc"],
+     "no_dimensions": True,
+     "why": "product_count was deleted; a plain row count must be composed, and a bare "
+            "COUNT(*) has to name its grain or nothing says rows of what"},
+    {"name": "distinct count on the right axis",
+     "q": "How many different drugs are in shortage?",
+     "measures_any": ["count:shortages.norm_drug:distinct", "count:shortages.generic_name:distinct"],
+     "no_dimensions": True,
+     "why": "\"different\" is the whole question — a plain count answers a different one"},
+    {"name": "sum an additive column",
+     "q": "How many words are in our documents in total?",
+     "measures_any": ["sum:documents.n_words"],
+     "why": "SUM is defined only for additive columns; the role matrix is what makes that "
+            "a validation error rather than a meaningless number"},
+    {"name": "keep the zeros",
+     "q": "List every firm with the number of Class I recalls it has, including firms that "
+          "have none.",
+     "grain": "firms",
+     "include_unmatched": True,
+     "dimensions": ["firm"],
+     "why": "the zeros ARE the question. Starting from recalls can only return firms that "
+            "have one, so this needs the firms grain and the filter in the ON clause — the "
+            "difference is 1,440 rows against 439"},
+    {"name": "an identifier cannot be summed",
+     "q": "What is the total of all firm ids?",
+     "answerable": False,
+     "why": "SUM over a key is valid SQL and meaningless. Composed measures lost the "
+            "vouching a closed metric list gave, and the column role is what replaces it"},
 ]
