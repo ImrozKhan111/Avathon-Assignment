@@ -287,6 +287,22 @@ capability rather than a cosmetic one:
 
 Stated plainly rather than left to be discovered:
 
+- **No identity, so no authorisation.** The system is personaless — every question is asked
+  by the same anonymous user. There is no RBAC, no ABAC, no row-level security, and no rule
+  that a contract visible to legal is not visible to a supplier manager. `compiler.compile`
+  accepts an `rbac_denied_tables` argument and `PolicyDenied` is a typed outcome, but nothing
+  passes it: a hook, not a feature. Table-level denial is the easy half — document retrieval
+  would need per-chunk filtering applied BEFORE fusion, or a passage the user may not see
+  still shapes the ranking of the ones they may.
+- **No reranker.** Retrieval is BM25 + local LSA fused with RRF. RRF is rank *fusion*, not
+  reranking: nothing rescores the fused candidates against the question, so top-of-list
+  precision is whatever the two retrievers agreed on. A cross-encoder over the top ~50 is the
+  standard next step; it is absent because there is no labelled relevance data here to show
+  it helped.
+- **The catalogue is unversioned.** `catalog/catalog.yaml` is editable without touching code,
+  which is the point — but it carries no version and has no migration path. Renaming a metric
+  silently invalidates every stored plan and eval case naming it, and nothing detects the
+  mismatch.
 - **No FDA warning letters yet.** FDA's CDN (Akamai) blocks repeat crawlers, returning a
   10-byte `Not found.` page that is *not* a genuine 404. The block persisted across a
   45-minute cooldown. `data/fetch_docs.py` detects the signature explicitly, stops rather

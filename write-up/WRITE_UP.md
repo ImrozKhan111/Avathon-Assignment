@@ -110,8 +110,30 @@ fit, so `catalog_index` retrieves a connected subgraph instead — measured at *
 on a synthetic 100-table schema. Deploying an update means editing `catalog/catalog.yaml`, not
 the code.
 
-**Limitation that would block real deployment.** The entity graph links ORG well (312 of 1,398
-mentions) and almost nothing else, so document scoping is firm-shaped. A question about a
-*drug* across contracts cannot be scoped and falls back to corpus-wide retrieval — the exact
-failure mode that produces a fluent answer about the wrong subject. Fixing it needs a
-brand-to-molecule mapping the current data does not contain.
+**Limitations, in the order I would fix them.**
+
+- **No identity, so no authorisation.** The system is personaless: every question is asked by
+  the same anonymous user. There is no RBAC, no ABAC, no row-level security, and no notion
+  that a contract might be visible to legal and not to a supplier manager. The compiler takes
+  an `rbac_denied_tables` argument and `PolicyDenied` exists as a typed outcome — but nothing
+  passes it, so it is a hook, not a feature. For a real deployment this is the blocking gap,
+  and it is larger than it looks: table-level denial is the easy half, while document
+  retrieval would need per-chunk filtering applied *before* fusion, or a denied passage still
+  shapes the ranking of the ones that are allowed.
+- **No reranker.** Retrieval is BM25 plus a local LSA dense index fused with RRF. RRF is rank
+  *fusion*, not reranking: nothing rescores the fused candidates against the question, so
+  precision at the top of the list is whatever the two retrievers agreed on. A cross-encoder
+  over the top ~50 is the standard next step and the obvious place to spend latency. I did
+  not add one because I had no labelled relevance data to show it helped, and claiming an
+  improvement I could not measure would be worse than the gap.
+- **The entity graph links companies well and almost nothing else.** ORG links at 312 of
+  1,398 mentions; DRUG at 8 of 251, because documents write brand names and the tables hold
+  molecules. So a question about a drug across contracts cannot be scoped and falls back to
+  corpus-wide retrieval — the exact failure that produces a fluent answer about the wrong
+  subject. Fixing it needs a brand-to-molecule mapping the current data does not contain.
+- **The catalogue is unversioned.** It lives in `catalog/catalog.yaml`, which makes it
+  editable by a domain expert without touching code — the point — but it carries no version
+  and there is no migration path. Renaming a metric silently invalidates every stored plan
+  and every eval case that names it, and nothing detects the mismatch. Versioning the file
+  and pinning plans to the version they were built against is a small change I would make
+  before anyone else edited it.
