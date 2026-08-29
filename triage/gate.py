@@ -96,12 +96,27 @@ def describe_scope(doc_types: list[str] | None = None) -> str:
     update and no chance of the two drifting apart. `doc_types` comes from the caller
     (`SELECT DISTINCT doc_type FROM documents`) so the gate itself needs no connection.
     """
+    # SUBJECTS FIRST, and this is not presentation. Scope used to be the list of declared
+    # metric names, which was a fair description only while a metric existed per table. Once
+    # most measures became composed at runtime the declared list stopped naming products,
+    # documents, firms or chunks — and the gate, reading that list as the whole of what the
+    # system holds, began REFUSING "how many marketed products are there" as off-topic.
+    # Verified against the model: blocked 3/3 on the trimmed list, answered 3/3 with the
+    # subjects restored. A front door that turns answerable questions away is the worst
+    # failure in the system, because nothing downstream ever sees them.
+    subjects = "\n".join(f"  - {t}: {catalog.TABLE_DESC.get(t, '')}"
+                         for t in sorted(catalog.TABLES))
     metrics = "\n".join(f"  - {name}: {m['desc']} (per {m['grain']})"
                         for name, m in catalog.METRICS.items())
     dims = ", ".join(catalog.DIMENSIONS)
     docs = ", ".join(doc_types) if doc_types else "supply agreements and risk disclosures"
     return (
-        "STRUCTURED SIDE — measures available over FDA drug shortage and recall data:\n"
+        "STRUCTURED SIDE — these subjects can be counted, totalled, averaged, ranked, "
+        "grouped and filtered, in any combination:\n"
+        f"{subjects}\n\n"
+        "A few measures have settled names. This is a SAMPLE, not the menu — any other "
+        "count, total, average or distinct count is composed from a column when a question "
+        "needs one, so do not judge scope by whether a question matches something here:\n"
         f"{metrics}\n\n"
         f"Groupable/filterable attributes: {dims}\n\n"
         f"DOCUMENT SIDE — full text, searchable by meaning or exact clause: {docs}.\n"

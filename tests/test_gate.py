@@ -281,3 +281,4 @@ def test_a_full_request_can_be_reconstructed_for_inspection():
     sysmsg, user = prompts.assemble("gate", "and what about its recalls")
     assert "GUARDRAILS" in sysmsg
     assert "and what about its recalls" in user and "NEW QUESTION" in user
+
