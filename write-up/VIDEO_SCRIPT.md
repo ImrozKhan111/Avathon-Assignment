@@ -7,30 +7,35 @@ and what was ruled out, 1.5 min results and what didn't work, 0.5 min what's nex
 also says **do not narrate code line by line** — so every screen below is either a diagram, a
 terminal running, or a file open at one specific thing.
 
-Total spoken words ≈ 700, which lands at 4:45–5:00 at a normal pace. Read it once, then say
+Total spoken words ≈ 840. That is 5:15 at a normal pace, so it needs a brisk one — or
+cut decision three, as the notes at the bottom say. Read it once, then say
 it rather than reading it on camera.
 
 ---
 
 ## 0:00–1:00 · Problem and why agentic
 
-**Screen:** README top table (Track / Scenario / Data), then `results/traces/success.json`
-folded to the DAG.
+**Screen:** `write-up/architecture.svg`, then `results/traces/success.json` folded to the
+DAG.
 
-> Supply-chain analysts have two sources that never talk to each other. FDA publishes what
-> happened — 1,624 shortages, 17,900 recalls, 1,440 firms. The contracts and 10-K risk
-> disclosures say what you can do about it. The join between them is a company name spelled
-> five different ways.
+> Supplier due diligence asks two things. Which suppliers are failing and how badly — and
+> then, about the one that worries you, has the company said anything about it itself.
 >
-> The question I built for is "which firms have the most shortages, and what do their
-> contracts say about termination." That is not a prediction problem, so classical ML is the
-> wrong shape. And it is not one prompt either — because the second half of that question
-> cannot be asked until the first half has been answered. You don't know whose contracts to
-> search until the query has told you which firms are failing.
+> The first half is FDA records: 17,897 recalls, 1,624 shortages, 1,440 firms, current to
+> August 2026. The second is the company's own words — Pfizer's 10-K lists "recalls, supply
+> disruptions or shortages" among its manufacturing risks. The join between them is a company
+> name spelled five different ways.
 >
-> That dependency is the reason this is agentic. A system that can't represent it either
-> guesses the order, or runs both halves at once — and then it searches the whole corpus and
-> answers confidently about the wrong companies.
+> That is not a prediction problem, so classical ML is the wrong shape. And it is not one
+> prompt either, on two counts. Context — 69 column definitions and 924 passages do not fit,
+> and stuffing them degrades the answer long before it truncates. And order — you don't know
+> whose disclosures to search until the query has told you which firms are failing. A system
+> that can't represent that dependency either guesses the order, or runs both halves at once
+> and answers confidently about the wrong companies.
+>
+> One thing up front, because I found it late: only tens of firms carry enough of both halves
+> to support a cross-source question. `python -m data.audit` prints that as queries, not
+> claims.
 
 ## 1:00–3:00 · Decisions, and what I ruled out
 
@@ -39,22 +44,21 @@ payload. Then `triage/serve/semantic.py` at the fan-out check — *point*, don't
 
 > Four decisions worth defending.
 >
-> **One — a custom DAG executor, not LangGraph.** LangGraph was the real alternative and I
-> want to be precise about why I passed. LangGraph is excellent when the graph is authored
-> once and reused. Mine is *produced by a model on every question* — the nodes, the edges,
-> and which executor each node goes to are all model output. What I needed at that boundary
-> wasn't durable state, it was a strict schema: reject cycles, reject dangling edges, reject
-> unknown executors, then walk it topologically. That's about 150 lines. The trade-off is
-> real — I gave up checkpointing and a visual debugger, and I built the trace instead.
-> CrewAI and AutoGen I ruled out earlier for a different reason: both model agents as
-> conversational peers, and free-form agent chat is exactly the failure mode I wanted to make
-> structurally impossible.
+> **One — LangGraph, and I changed my mind about it.** I first wrote a custom DAG executor,
+> because the graph here is *produced by a model on every question* and I assumed a library
+> built around static graphs wouldn't take that. I tested the assumption instead of trusting
+> it, and it was wrong twice: `Send` fans out to arbitrary depth, and `interrupt()` with a
+> SQLite checkpointer gives durable human-in-the-loop I could not have built credibly in a
+> weekend. So orchestration is LangGraph and validation stayed mine — the typed schema still
+> rejects cycles, dangling edges and unknown executors before anything runs. CrewAI and
+> AutoGen I ruled out for a different reason: both model agents as conversational peers, and
+> free-form agent chat is the failure mode I wanted to make structurally impossible.
 >
 > **Two — five agents, split where the information changes**, not by task tidiness. The
-> planner deliberately does not see column definitions; if it could, it would start writing
-> plans it has no way to validate. The SQL agent is the only one that sees the catalogue. I
-> tried a separate reframing agent and a separate scope check — both re-read the same
-> conversation and neither knew anything the gate didn't, so I merged them back.
+> planner deliberately never sees column definitions; if it could, it would start writing
+> plans it has no way to validate. I tried a separate reframing agent and a separate scope
+> check — both re-read the same conversation and knew nothing the gate didn't, so I merged
+> them back.
 >
 > **Three — the model never writes SQL.** It fills a typed plan and a deterministic compiler
 > turns that into parameterised SQL. Metric and column names are enums built from the
@@ -71,8 +75,10 @@ payload. Then `triage/serve/semantic.py` at the fan-out check — *point*, don't
 executor.
 
 > Nine evaluation suites; the deterministic ones run on every commit. Linker 29 of 29,
-> document retrieval 18 of 18, catalogue retrieval 74 of 74. Against Haiku: planner 60 of 60,
-> SQL agent 55 of 55, gate 34 of 39. 383 unit tests.
+> document retrieval 18 of 18, catalogue retrieval 74 of 74, and 7 of 7 on paraphrases that
+> never name the column they need. 432 unit tests. The suites that make live model calls run
+> only when I run them — which is exactly where a model regression would hide, and the
+> write-up says so.
 >
 > But the interesting part is the three bugs evaluation caught that review didn't.
 >
@@ -98,11 +104,11 @@ executor.
 
 > Two things. The entity graph links companies well and almost nothing else — drugs link at 8
 > of 251, because documents write brand names and the tables hold molecules. So a question
-> about a drug across contracts can't be scoped, and falls back to corpus-wide retrieval —
-> the exact failure that produces a fluent answer about the wrong subject.
+> about a drug can't be scoped, and falls back to corpus-wide retrieval — the exact failure
+> that answers fluently about the wrong subject.
 >
-> And I'd want an agreement check between nodes. Right now two nodes can each be correct
-> about different companies and the synthesis won't notice.
+> And an agreement check between nodes: right now two nodes can each be correct about
+> different companies and synthesis won't notice.
 
 ---
 

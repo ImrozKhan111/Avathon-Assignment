@@ -10,7 +10,8 @@
 | **Problem** | Supplier due diligence. *Which of my suppliers are failing, and how badly?* — then, about the one that worries you, *have they disclosed anything about it themselves?* |
 | **Data** | Real, candidate-sourced, open: [openFDA](https://open.fda.gov/) (drug shortages, enforcement/recalls, NDC product listings) and [SEC EDGAR](https://www.sec.gov/edgar) (EX-10 supply agreements, 10-K Item 1A risk factors). Committed as a dated snapshot; no synthetic data. |
 | **Agents** | 5 — gate, planner, SQL planner, document retriever, synthesizer (+ an offline entity extractor) |
-| **Orchestration** | Custom typed-DAG executor. The reasoning for not using LangGraph/CrewAI is in the write-up. |
+| **Orchestration** | LangGraph — `Send` fan-out for the typed DAG, `interrupt()` + a SQLite checkpointer for clarifications. The offline build never imports it. |
+| **Architecture** | [`write-up/architecture.svg`](write-up/architecture.svg) — build time, the artefacts it produces, and which agent reads which |
 | **Write-up** | [`write-up/WRITE_UP.md`](write-up/WRITE_UP.md) — the 1–2 page technical write-up |
 | **Traces** | [`results/`](results/) — full agent interaction traces, one success and two failure paths |
 | **Message schema** | [`docs/MESSAGE_SCHEMA.md`](docs/MESSAGE_SCHEMA.md) — every inter-agent message, typed, with example payloads |
@@ -35,8 +36,11 @@ build is reproducible from a clean clone without touching the network.
 | "How many shortages does Hospira have, and what does its contract say about termination for breach?" | both, in one answer |
 
 You cannot know at build time which a question needs. That runtime routing is the whole
-justification for the architecture, and it lives in plain, readable rules in
-`triage/planner_rules.py:route` rather than inside a prompt.
+justification for the architecture: the planner in `triage/serve/planner.py` turns one
+question into a typed DAG of `sql` and `docs` nodes, and an edge between them carries data —
+the firms the SQL node resolves scope what the docs node retrieves.
+
+![architecture](write-up/architecture.svg)
 
 ## The data
 
@@ -49,7 +53,7 @@ justification for the architecture, and it lives in plain, readable rules in
 | `firms` | 1,466 | resolved from the above |
 | `products` | — | `drug/ndc.json`, per firm |
 
-**Unstructured** — 20 documents, 1,240 retrievable chunks.
+**Unstructured** — 20 documents, 924 retrievable chunks.
 
 | Corpus | Docs | Typical size | Source |
 |---|---|---|---|
@@ -295,7 +299,7 @@ Stated plainly rather than left to be discovered:
   passes it: a hook, not a feature. Table-level denial is the easy half — document retrieval
   would need per-chunk filtering applied BEFORE fusion, or a passage the user may not see
   still shapes the ranking of the ones they may.
-- **No reranker.** Retrieval is BM25 + local LSA fused with RRF. RRF is rank *fusion*, not
+- **No reranker.** Retrieval is BM25 + MiniLM sentence embeddings fused with RRF. RRF is rank *fusion*, not
   reranking: nothing rescores the fused candidates against the question, so top-of-list
   precision is whatever the two retrievers agreed on. A cross-encoder over the top ~50 is the
   standard next step; it is absent because there is no labelled relevance data here to show
@@ -366,12 +370,13 @@ Stated plainly rather than left to be discovered:
   45-minute cooldown. `data/fetch_docs.py` detects the signature explicitly, stops rather
   than hammering, and resumes from cache — but the corpus currently has zero letters. The
   compliance-dashboard API requires credentials. This is the weakest part of the pipeline.
-- **The dense retriever is local LSA, not a sentence embedder.** That keeps the build offline
-  and deterministic, but it is co-occurrence based, so a paraphrase sharing no vocabulary
-  with its target ("one company" vs "sole supplier") is not bridged. Documented as a visible
-  `xfail` in `tests/test_retrieval.py`, and `Retriever(embed_fn=...)` is the seam for a real
-  provider.
-- **The corpus is thin.** 20 documents and 1,240 chunks. Sole-source language appears in only
+- **The dense retriever is small, and degrades rather than fails.** `all-MiniLM-L6-v2`
+  was chosen on measurement, not preference: on six paraphrased questions it beats the LSA it
+  replaced (`bm25+minilm` 3/6 vs `bm25+lsa` 1/6 at recall@10, where fusing LSA was *worse*
+  than BM25 alone). Chunk vectors are computed at build time and committed, so only the query
+  needs the model — but a clone without `sentence-transformers` silently falls back to LSA and
+  answers paraphrases worse. The eval sees that; nothing else announces it.
+- **The corpus is thin.** 20 documents and 924 chunks. Sole-source language appears in only
   2 chunks, so some questions have very few correct targets.
 - **Risk-factor extraction is imperfect.** Item 1A boundaries vary across registrants; the
   extractor picks the widest valid span and filters to supply-bearing paragraphs, but some
@@ -380,32 +385,35 @@ Stated plainly rather than left to be discovered:
   resolve to one firm. They share every token and most trigrams, so no unsupervised signal
   available here separates them; splitting them needs a supervised pass or an external
   identifier (FEI, DUNS) that the feeds do not carry. One error in ~216 multi-member clusters.
-- **Routing is the weakest derived component.** Three vocabulary-based signals were tried and
-  all three failed (see the comment block in `planner_rules.py`); what works is keying on
-  question FORM — whether the head noun names a catalogue dimension, and whether an
-  aggregating interrogative is present. That interrogative set is closed-class grammar rather
-  than domain vocabulary, but it is the one place a small fixed pattern list remains.
-- **Keyless NL understanding has a ceiling.** The planner is a stand-in for an LLM planner
-  and is measured on 11 routing cases and 5 planning cases in `tests/test_planner.py`, not on
-  a broad question set. Paraphrases outside those shapes will miss.
-- **No hand-labelled eval set yet.** The synthetic build got ground truth free from its
-  manifest. Real data does not, and ~30 hand-labelled questions is the honest next step.
+- **Decomposition is measured narrowly.** The planner is scored on the cases in
+  `eval/planner_cases.py`, not on a broad question set, and every case is one I wrote. A
+  question whose shape is outside them may decompose into the wrong waves, and nothing here
+  would catch it.
 
 ## Layout
 
+Three packages, split by *when* they run. `docs/MODULE_MAP.md` is generated from the
+import graph and `tests/test_module_map.py` fails the suite if anything drifts — including
+if `build` or `core` ever imports LangGraph, torch or transformers.
+
 ```
-data/fetch_fda.py     openFDA pull -> data/sources/*.json.gz   (network; rarely run)
-data/fetch_docs.py    EDGAR + FDA documents -> data/corpus/    (network; rarely run)
-data/ingest.py        snapshot -> SQLite                       (offline; the only DB writer)
-triage/catalog.py     metric catalogue + schema (single source of truth)
-triage/plan.py        typed QueryPlan (catalogue closed over the type)
-triage/compiler.py    QueryPlan -> parameterised SQL (deterministic)
-triage/semantic.py    join-path / fan-out / filter-type / citation checks
-triage/retrieval.py   BM25 + dense LSA, fused with RRF
-triage/entities/resolver.py   unsupervised firm clustering (IDF; no curated lists)
-triage/entities/normalize.py  identifier formats + learned dose-form vocabulary
-triage/planner_rules.py  NL -> QueryPlan, and the structured/documents/both route
-cli.py                ask a question; get rows, citations, the plan, and a JSON trace
+data/fetch_fda.py      openFDA pull -> data/sources/*.json.gz  (network; rarely run)
+data/fetch_docs.py     EDGAR documents -> data/corpus/         (network; rarely run)
+data/ingest.py         snapshot -> SQLite                      (the only DB writer)
+data/build.py          the whole offline build, end to end
+data/audit.py          what the data does and does not support, as queries
+
+catalog/catalog.yaml   metrics, dimensions, filters, joins — data, not code
+
+triage/core/           both paths: catalogue, db, llm, prompts, entity linker,
+                       retrieval, the entity graph, structured logs
+triage/build/          offline only: doctree, extraction, mentions, firm
+                       clustering, normalisation, ontology
+triage/serve/          per question: gate, planner, sql agent + compiler +
+                       semantic checks, docs agent, synthesizer, and the
+                       LangGraph pipeline and conversation graphs
+
+cli.py                 ask a question; get the answer, citations, plan and trace
 ```
 
 ## Sources and licensing

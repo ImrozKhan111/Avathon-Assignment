@@ -10,7 +10,7 @@ for the one that matters, has the company disclosed anything about it itself?
 The first is answerable from FDA records (structured data) — 17,897 recalls, 1,624 shortages, 1,440 resolved
 firms, current to August 2026. The second needs the company's own words, and 53 of 207
 risk-factor passages carry them: Pfizer's 10-K lists "recalls, supply disruptions or
-shortages" among its manufacturing risks.
+shortages" among its manufacturing risks (unstructured data).
 
 **Why agentic rather than one prompt or a classical model.** A classical model is the wrong
 shape — this is retrieval and aggregation over data that already holds the answer, not
@@ -22,17 +22,19 @@ to the firm it was asked about.
 
 ## 2. Approach & algorithm decisions
 
-**A typed plan, not generated SQL.** The model fills a `QueryPlan` — metrics, dimensions,
-A typed plan separates intent from execution artefact, a plan is easy to work with and the llm can be constrained to only emit join type not how to be joined (read deterministcally), metric definitions (SQL string added dynamically - reproducible) , easy to add security checks (no cross joins, max limits, join depth, rls etc) by processing the query plan before compiling SQL.
+*`write-up/architecture.svg` shows the whole system on one page: what the offline build produces, and which agent reads which artefact.*
+
+**A typed plan, not generated SQL.** A typed plan separates intent from execution artefact, a plan is easy to work with and the llm can be constrained to only emit join type not how to be joined (read deterministically), metric definitions (SQL string added dynamically - reproducible) , easy to add security checks (no cross joins, max limits, join depth, rls etc) by processing the query plan before compiling SQL.
 
 **A typed DAG, not a router.** A router picks one path per question. Some questions need both paths and an edge between them. The DAG makes that dependency explicit and validated
 — acyclicity, unique ids, resolvable edges, a node cap — so the executor is a topological walk
 with no defensive code, and independent nodes run concurrently by construction.
 
 **Entity linking with provenance.** 
-Document mentions are linked to the ids the structured data if possible, making both halves addressable by one
-key. Each mention stores its evidence sentence, which pays three ways: an ambiguous link
-a citation traces to the sentence justifying it.
+Document mentions are linked to the ids in the structured data where possible, making both halves addressable by one
+key. Each mention stores its evidence sentence, which pays two ways: an ambiguous link
+becomes a question a person can adjudicate, and a citation traces to the sentence justifying
+it.
 
 **Structured parsing** Chunk boundaries decide what retrieval can
 find, so they come from the markup: the HTML is parsed into sections and blocks, and a chunk

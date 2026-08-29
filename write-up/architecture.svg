@@ -1,0 +1,182 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" width="1200" height="700" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+  <style>
+    .h    { font-size: 15px; font-weight: 700; letter-spacing: .03em; }
+    .lbl  { font-size: 11px; font-weight: 700; letter-spacing: .06em; }
+    .sub  { font-size: 11px; fill: #6b7280; }
+    .t    { font-size: 12.5px; font-weight: 600; fill: #1f2937; }
+    .b    { font-size: 10.5px; fill: #4b5563; }
+    .tiny { font-size: 9.5px; fill: #6b7280; }
+    .lane { fill: #fbfbfc; stroke: #e8eaed; rx: 8; }
+    .box  { fill: #fff; stroke-width: 1.4; rx: 5; }
+    .bld  { stroke: #b06218; }
+    .srv  { stroke: #1c60a8; }
+    .art  { stroke: #177a58; }
+    .flow { stroke: #9aa3af; stroke-width: 1.3; fill: none; marker-end: url(#a); }
+    .read { stroke: #b6bcc5; stroke-width: 1.1; fill: none; stroke-dasharray: 4 4; marker-end: url(#a); }
+    .llm  { fill: #fff7ed; stroke: #d8a05a; stroke-width: 1; rx: 3; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#9aa3af"/>
+    </marker>
+  </defs>
+
+  <!-- ══════════════════════════ build ══════════════════════════ -->
+  <rect class="lane" x="16" y="52" width="404" height="576"/>
+  <text class="h" x="16" y="34" fill="#b06218">BUILD TIME</text>
+  <text class="sub" x="130" y="34">runs once — python -m data.build</text>
+
+  <!-- structured, on top, so its arrows never cross the unstructured ones -->
+  <text class="lbl" x="32" y="76" fill="#b06218">STRUCTURED</text>
+  <rect class="box bld" x="32" y="86" width="176" height="46"/>
+  <text class="t" x="44" y="105">openFDA</text>
+  <text class="b" x="44" y="121">shortages · recalls · products</text>
+
+  <path class="flow" d="M208,109 L232,109"/>
+  <rect class="box bld" x="234" y="86" width="170" height="46"/>
+  <text class="t" x="246" y="105">ingest</text>
+  <text class="b" x="246" y="121">dates normalised, firms merged</text>
+
+  <path class="flow" d="M319,132 L319,154"/>
+  <rect class="box bld" x="234" y="156" width="170" height="46"/>
+  <text class="t" x="246" y="175">profile columns</text>
+  <text class="b" x="246" y="191">values, ranges, id patterns</text>
+
+  <!-- unstructured, below -->
+  <text class="lbl" x="32" y="242" fill="#b06218">UNSTRUCTURED</text>
+  <rect class="box bld" x="32" y="252" width="176" height="46"/>
+  <text class="t" x="44" y="271">SEC EDGAR</text>
+  <text class="b" x="44" y="287">10-K risk factors · agreements</text>
+
+  <path class="flow" d="M120,298 L120,320"/>
+  <rect class="box bld" x="32" y="322" width="176" height="58"/>
+  <text class="t" x="44" y="341">structured parse</text>
+  <text class="b" x="44" y="357">markup, not flat text</text>
+  <text class="b" x="44" y="371">chunks keep heading + offsets</text>
+
+  <path class="flow" d="M120,380 L120,402"/>
+  <rect class="box bld" x="32" y="404" width="176" height="70"/>
+  <rect class="llm" x="150" y="410" width="48" height="15"/>
+  <text class="tiny" x="157" y="421" fill="#b06218">model</text>
+  <text class="t" x="44" y="423">extract entities</text>
+  <text class="b" x="44" y="439">typed, with evidence sentence</text>
+  <text class="b" x="44" y="453">cached by content hash, so a</text>
+  <text class="b" x="44" y="467">rebuild costs 60 calls not 924</text>
+
+  <path class="flow" d="M208,439 L232,439"/>
+  <rect class="box bld" x="234" y="404" width="170" height="70"/>
+  <text class="t" x="246" y="423">link + graph</text>
+  <text class="b" x="246" y="439">a mention → the firm id the</text>
+  <text class="b" x="246" y="453">SQL side already uses, as a</text>
+  <text class="b" x="246" y="467">bipartite entity–chunk graph</text>
+
+  <path class="flow" d="M319,474 L319,496"/>
+  <rect class="box bld" x="234" y="498" width="170" height="46"/>
+  <text class="t" x="246" y="517">embed</text>
+  <text class="b" x="246" y="533">opt-in · sentence embeddings</text>
+
+  <text class="tiny" x="32" y="580">the fetchers are the only non-deterministic step and their output is</text>
+  <text class="tiny" x="32" y="594">committed, so a clean clone rebuilds all of this exactly</text>
+
+  <!-- ══════════════════════════ artefacts ══════════════════════════ -->
+  <text class="h" x="448" y="34" fill="#177a58">ARTEFACTS</text>
+  <text class="sub" x="448" y="50">committed · read, never rebuilt</text>
+
+  <rect class="box art" x="448" y="86" width="176" height="46"/>
+  <text class="t" x="460" y="105">relational tables</text>
+  <text class="b" x="460" y="121">firms, shortages, recalls…</text>
+
+  <rect class="box art" x="448" y="156" width="176" height="46"/>
+  <text class="t" x="460" y="175">column profile</text>
+  <text class="b" x="460" y="191">what is inside each column</text>
+
+  <rect class="box art" x="448" y="226" width="176" height="46"/>
+  <text class="t" x="460" y="245">catalogue</text>
+  <text class="b" x="460" y="261">metrics, dimensions, joins</text>
+
+  <rect class="box art" x="448" y="322" width="176" height="46"/>
+  <text class="t" x="460" y="341">passages + BM25</text>
+  <text class="b" x="460" y="357">chunks with provenance</text>
+
+  <rect class="box art" x="448" y="404" width="176" height="46"/>
+  <text class="t" x="460" y="423">entity graph</text>
+  <text class="b" x="460" y="439">which firm is named where</text>
+
+  <rect class="box art" x="448" y="498" width="176" height="46"/>
+  <text class="t" x="460" y="517">chunk embeddings</text>
+  <text class="b" x="460" y="533">the dense half of retrieval</text>
+
+  <path class="flow" d="M404,109 L444,109"/>
+  <path class="flow" d="M404,179 L444,179"/>
+  <path class="flow" d="M208,345 L444,345"/>
+  <path class="flow" d="M404,427 L444,427"/>
+  <path class="flow" d="M404,521 L444,521"/>
+
+  <!-- ══════════════════════════ serve ══════════════════════════ -->
+  <rect class="lane" x="668" y="52" width="516" height="576"/>
+  <text class="h" x="668" y="34" fill="#1c60a8">SERVE TIME</text>
+  <text class="sub" x="782" y="34">runs per question — agents on LangGraph</text>
+
+  <rect class="box srv" x="684" y="86" width="484" height="62"/>
+  <rect class="llm" x="1110" y="92" width="48" height="15"/>
+  <text class="tiny" x="1117" y="103" fill="#b06218">model</text>
+  <text class="t" x="696" y="105">1 · gate</text>
+  <text class="b" x="696" y="121">guardrails, scope and reframing against the conversation, in one call</text>
+  <text class="tiny" x="696" y="138" fill="#177a58">reads catalogue</text>
+
+  <path class="flow" d="M926,148 L926,164"/>
+  <rect class="box srv" x="684" y="166" width="484" height="62"/>
+  <text class="t" x="696" y="185">2 · linker</text>
+  <text class="b" x="696" y="201">surface form → firm id, or a question the user answers · no model call</text>
+  <text class="tiny" x="696" y="218" fill="#177a58">reads relational tables</text>
+
+  <path class="flow" d="M926,228 L926,244"/>
+  <rect class="box srv" x="684" y="246" width="484" height="62"/>
+  <rect class="llm" x="1110" y="252" width="48" height="15"/>
+  <text class="tiny" x="1117" y="263" fill="#b06218">model</text>
+  <text class="t" x="696" y="265">3 · planner</text>
+  <text class="b" x="696" y="281">one question → a typed DAG of sql and docs nodes · never sees columns</text>
+  <text class="tiny" x="696" y="298" fill="#177a58">reads catalogue — subjects only</text>
+
+  <path class="flow" d="M790,308 L790,330"/>
+  <path class="flow" d="M1062,308 L1062,330"/>
+
+  <rect class="box srv" x="684" y="332" width="234" height="86"/>
+  <rect class="llm" x="860" y="338" width="48" height="15"/>
+  <text class="tiny" x="867" y="349" fill="#b06218">model</text>
+  <text class="t" x="696" y="351">4a · sql agent</text>
+  <text class="b" x="696" y="368">fills a typed plan; a</text>
+  <text class="b" x="696" y="382">compiler emits the SQL,</text>
+  <text class="b" x="696" y="396">the model never writes it</text>
+  <text class="tiny" x="696" y="411" fill="#177a58">reads catalogue, profile, tables</text>
+
+  <rect class="box srv" x="934" y="332" width="234" height="86"/>
+  <text class="t" x="946" y="351">4b · docs agent</text>
+  <text class="b" x="946" y="368">BM25 + embeddings fused</text>
+  <text class="b" x="946" y="382">by rank, scoped to the</text>
+  <text class="b" x="946" y="396">firms found upstream</text>
+  <text class="tiny" x="946" y="411" fill="#177a58">reads passages, graph, embeddings</text>
+
+  <path class="flow" d="M918,372 L930,372"/>
+  <path class="flow" d="M790,418 L790,440"/>
+  <path class="flow" d="M1062,418 L1062,440"/>
+
+  <rect class="box srv" x="684" y="442" width="484" height="62"/>
+  <rect class="llm" x="1110" y="448" width="48" height="15"/>
+  <text class="tiny" x="1117" y="459" fill="#b06218">model</text>
+  <text class="t" x="696" y="461">5 · synthesizer</text>
+  <text class="b" x="696" y="478">writes prose only — every figure is substituted from executor state,</text>
+  <text class="b" x="696" y="492">so no number in an answer has passed through a model</text>
+
+  <text class="tiny" x="684" y="534">an edge carries data, not just order: the firms the sql node finds scope the docs node,</text>
+  <text class="tiny" x="684" y="548">or it retrieves passages about the wrong companies and reads perfectly well</text>
+  <text class="tiny" x="684" y="570">a clarification suspends the run and the reply resumes it, rather than re-running</text>
+  <text class="tiny" x="684" y="584">everything that came before it</text>
+
+  <path class="read" d="M628,300 L680,300"/>
+  <text class="tiny" x="632" y="292" fill="#6b7280">read by</text>
+  <text class="tiny" x="632" y="316" fill="#6b7280">the agents</text>
+
+  <line x1="16" y1="654" x2="1184" y2="654" stroke="#e8eaed"/>
+  <text class="b" x="16" y="676">Nothing on the right writes to the left — a question reads artefacts and never rebuilds one. The offline build never imports LangGraph, torch or transformers; a test walks the import graph and fails the suite if it ever does.</text>
+</svg>
