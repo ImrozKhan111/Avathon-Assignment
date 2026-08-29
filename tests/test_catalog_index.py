@@ -14,7 +14,7 @@ combinations in the resulting catalogue are illegal.
 import pytest
 
 from triage.core import catalog
-from triage.serve.catalog_index import (ALWAYS, CatalogueIndex, build_entries, reachable_tables,
+from triage.serve.catalog_index import (ALWAYS, _table_of, CatalogueIndex, build_entries, reachable_tables,
                                   render)
 
 
@@ -82,11 +82,14 @@ def test_the_slice_is_a_connected_subgraph(sliced):
     the compiler actually walks — otherwise the model is handed columns it cannot join to."""
     sl = sliced.select("Which firms have the most drug shortages?")
     reachable = reachable_tables(sl.grain)
-    for d in sl.dimensions:
-        assert catalog.DIMENSIONS[d].split(".")[0].split("(")[-1].strip() or True
-    for f in sl.filters:
-        table = catalog.FILTERS[f].split(".")[0]
-        assert table in reachable, f"{f} lives on {table}, unreachable from {sl.grain}"
+    # `_table_of` rather than splitting on a dot: a dimension may be an EXPRESSION, and
+    # `substr(shortages.initial_posting_date, 1, 4)`.split(".")[0] is "substr(shortages",
+    # which is in no schema. The dimension half of this test also used to end in `or True`,
+    # so it asserted nothing at all.
+    for name in list(sl.dimensions) + list(sl.filters):
+        col = catalog.DIMENSIONS.get(name) or catalog.FILTERS[name]
+        table = _table_of(col)
+        assert table in reachable, f"{name} lives on {table}, unreachable from {sl.grain}"
 
 
 def test_firm_id_is_pinned_into_every_slice(sliced):
@@ -269,3 +272,50 @@ def test_the_coarse_stage_is_what_makes_a_wide_catalogue_fit(monkeypatch):
     flat = len(render(idx.select(q)))
     narrowed = len(render(idx.select(q, subjects=["shortages"])))
     assert narrowed < flat * 0.4, f"expected a large cut, got {flat} -> {narrowed}"
+
+
+# ---------------------------------------------------------------- what is IN a column
+def test_a_short_value_list_is_shown_complete():
+    """A name and a type do not say what is in a column, so `classification = 'Class 1'` and
+    `status = 'ongoing'` are the natural guesses and both return zero rows — which reads
+    exactly like a true absence. `availability` is the sharpest case: it holds "Unavailable"
+    AND "Unvailable", the feed's own typo, and nothing but the data could tell a model that."""
+    from triage.serve.catalog_index import column_hint
+    hint = column_hint("recalls.classification")
+    assert hint.startswith("one of:")
+    for v in ("Class I", "Class II", "Class III"):
+        assert f"'{v}'" in hint
+
+
+def test_a_long_value_list_gives_examples_instead_of_claiming_completeness():
+    """Saying "one of" about a sample would be a lie that costs an answer."""
+    from triage.serve.catalog_index import column_hint
+    hint = column_hint("shortages.norm_drug")
+    assert hint.startswith("e.g.") and "one of" not in hint
+
+
+def test_a_date_column_states_the_STORED_format():
+    """Two feeds disagree upstream — shortages publish MM/DD/YYYY, enforcement YYYYMMDD —
+    and ingest normalises both, so the form a filter must match is neither source's."""
+    from triage.serve.catalog_index import column_hint
+    assert column_hint("recalls.recall_initiation_date") == "stored as YYYY-MM-DD"
+
+
+def test_an_identifier_shows_an_example_so_it_is_recognisable_as_constructed():
+    from triage.serve.catalog_index import column_hint
+    assert "FIRM-" in column_hint("firms.firm_id")
+
+
+def test_an_integer_column_is_not_quoted():
+    """`is_registrant` shown as '1' invites a quoted filter on a numeric column, which the
+    filter-type check would then reject — a round trip for something free to get right."""
+    from triage.serve.catalog_index import column_hint
+    hint = column_hint("firms.is_registrant")
+    assert "'1'" not in hint and "1" in hint
+
+
+def test_everything_groupable_is_also_filterable():
+    """A dimension a model can group by but not narrow by has no legal way to be constrained,
+    so the model reaches for whatever compiles: asked for voluntary recalls it filtered
+    `recall_firm = 'Voluntary'`, which returns rows and means nothing."""
+    assert not set(catalog.DIMENSIONS) - set(catalog.FILTERS)

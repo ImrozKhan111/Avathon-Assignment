@@ -374,3 +374,12 @@ filters:
   cik:
     table: documents
     column: cik
+  voluntary_mandated:
+    table: recalls
+    column: voluntary_mandated
+  posting_year:
+    table: shortages
+    expr: substr(initial_posting_date, 1, 4)
+  recall_year:
+    table: recalls
+    expr: substr(recall_initiation_date, 1, 4)

@@ -25,6 +25,7 @@ and it is current.
 from __future__ import annotations
 import json
 import os
+import re
 import sys
 
 from triage.core import catalog, db
@@ -38,6 +39,92 @@ OUT = os.path.join(HERE, "catalog_profile.json")
 # it would swamp every other entry's term weights.
 TOP_VALUES = 12
 MAX_VALUE_LEN = 60
+
+# Below this many distinct values, the list is not a sample — it IS the column, and saying so
+# is the difference between a model guessing "Class 1" and writing "Class I". Above it, a few
+# examples still teach the SHAPE, which is what a filter needs to be well formed.
+ENUM_MAX = 12
+EXAMPLES = 2
+
+
+def shape(value: str) -> str:
+    """A value's form with the varying part generalised: `D-0001-2015` -> `D-9999-9999`.
+
+    Digits become `9` rather than `#`, because `#` is a literal character in chunk ids
+    (`CONTRACT-000088616304000010#000`) and a placeholder that collides with real data
+    describes nothing.
+    """
+    out, run = [], 0
+    for ch in value:
+        if ch.isdigit():
+            run += 1
+            continue
+        if run:
+            out.append("9" * min(run, 8))
+            run = 0
+        out.append(ch if not ch.isalpha() else ("A" if ch.isupper() else "a"))
+    if run:
+        out.append("9" * min(run, 8))
+    return "".join(out)
+
+
+MIN_FOR_PATTERN = 5
+
+
+def common_shape(values: list[str]) -> str | None:
+    """The pattern the whole sample agrees on, or None — and None is the common answer.
+
+    Two cleverer versions of this were wrong in opposite directions. Keeping characters that
+    were identical at the same position produced `D-0009-2099` from consecutive rows, and
+    survived a spread sample only to produce `9999xx999` where a dash met a digit: precise,
+    confident, and describing nothing. The pattern is a bonus on top of `examples`, which
+    already carry the literal prefix, so it is worth having only while it cannot be wrong.
+    Not enough values, or any disagreement, and the column simply has no pattern.
+    """
+    if len(values) < MIN_FOR_PATTERN:
+        return None
+    shapes = {shape(v) for v in values}
+    return shapes.pop() if len(shapes) == 1 else None
+
+
+_DATE_FORMATS = [("YYYY-MM-DD", r"^\d{4}-\d{2}-\d{2}$"),
+                 ("YYYY-MM-DDTHH:MM:SS", r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}"),
+                 ("YYYYMMDD", r"^\d{8}$"),
+                 ("MM/DD/YYYY", r"^\d{2}/\d{2}/\d{4}$")]
+
+
+def date_format(values: list[str]) -> str | None:
+    """Which written form the dates take. Two feeds here disagree — shortages publish
+    MM/DD/YYYY and enforcement YYYYMMDD — and ingest normalises both, so what a filter must
+    match is the STORED form, not either source's."""
+    for name, pat in _DATE_FORMATS:
+        if values and all(re.match(pat, v) for v in values):
+            return name
+    return None
+
+
+SAMPLE_SIZE = 40
+
+
+def sample_values(con, table: str, column: str, n: int = SAMPLE_SIZE) -> list[str]:
+    """A sample SPREAD across the table, deterministically.
+
+    `LIMIT 40` returns forty consecutive rows, and consecutive rows agree about things the
+    column does not: the first forty recall numbers all begin `D-0001-` and the first forty
+    NDCs share a labeler prefix, so the derived pattern came out as `D-0009-2099` and
+    `0024-9999` — precise, confident and wrong. Striding by rowid costs nothing and cannot
+    fabricate a constant. Deterministic rather than random so the committed profile is the
+    same on every rebuild.
+    """
+    total = con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] or 1
+    stride = max(1, total // n)
+    rows = con.execute(
+        f"SELECT {column} FROM {table} WHERE {column} IS NOT NULL "
+        f"AND rowid % ? = 0 LIMIT ?", (stride, n)).fetchall()
+    if not rows:
+        rows = con.execute(f"SELECT {column} FROM {table} WHERE {column} IS NOT NULL "
+                           f"LIMIT ?", (n,)).fetchall()
+    return [str(r[0]) for r in rows]
 
 
 def profile_column(con, table: str, column: str, role: str) -> dict:
@@ -62,12 +149,27 @@ def profile_column(con, table: str, column: str, role: str) -> dict:
         vals = [str(r[0])[:MAX_VALUE_LEN] for r in rows if str(r[0]).strip()]
         if vals:
             out["values"] = vals
+            # The distinction that matters to a filter. `availability` holds both
+            # "Unavailable" and "Unvailable" — the feed's own typo — and no model invents
+            # that. Knowing the list is COMPLETE is what lets it stop guessing.
+            out["complete"] = distinct <= ENUM_MAX
+    elif role == "key":
+        vals = sample_values(con, table, column)
+        if vals:
+            out["examples"] = vals[:EXAMPLES]
+            pat = common_shape(vals)
+            if pat:
+                out["pattern"] = pat
     elif role == "date":
         rng = con.execute(
             f"SELECT MIN({column}), MAX({column}) FROM {table} "
             f"WHERE {column} IS NOT NULL").fetchone()
         if rng and rng[0]:
             out["range"] = [str(rng[0]), str(rng[1])]
+            sample = sample_values(con, table, column)
+            fmt = date_format(sample)
+            if fmt:
+                out["format"] = fmt
     elif role in ("additive", "ordinal"):
         rng = con.execute(
             f"SELECT MIN({column}), MAX({column}) FROM {table} "

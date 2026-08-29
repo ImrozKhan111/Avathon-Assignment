@@ -104,6 +104,12 @@ SPARSE_WEIGHT = 1.0
 DENSE_WEIGHT = 0.0
 DENSE_POOL = 40
 
+# How much of a column's contents to show. Enough to write a working filter, not enough for
+# one wide column to cost more than the rest of the catalogue: `generic_name` values run past
+# 60 characters and three of them buy nothing a truncated two do not.
+HINT_EXAMPLES = 2
+HINT_VALUE_CHARS = 46
+
 _TOKEN = re.compile(r"[a-z0-9]+")
 
 
@@ -175,6 +181,50 @@ def profile() -> dict:
         except (OSError, ValueError):
             _PROFILE = {"tables": {}}
     return _PROFILE
+
+
+def column_hint(qualified: str) -> str:
+    """What a model needs in order to write a WORKING filter on this column.
+
+    A name and a type do not say what is in a column, so `classification = 'Class 1'` and
+    `status = 'ongoing'` are the natural guesses, and both return zero rows — which reads
+    exactly like a true absence. The profile knows the answer and was only being used for
+    retrieval; this puts it in the prompt.
+
+    Three things, each earning its tokens:
+      * the COMPLETE value list when a column has few enough. `availability` holds both
+        "Unavailable" and "Unvailable" — the feed's own typo — which nothing else could tell
+        a model, and knowing the list is exhaustive is what lets it stop guessing.
+      * the stored DATE FORMAT. Two feeds disagree upstream (MM/DD/YYYY and YYYYMMDD) and
+        ingest normalises both, so the form a filter must match is neither source's.
+      * for identifiers, an EXAMPLE and, where the column agrees on one, a pattern — enough
+        to recognise an id as constructed rather than invent one.
+    """
+    table, _, _c = qualified.partition(".")
+    t = profile().get("tables", {}).get(table, {})
+    col = next((c for c in t.get("columns", []) if c["column"] == qualified), {})
+    if not col:
+        return ""
+    numeric = catalog.column_type(qualified) == "int"
+
+    def q(v: str) -> str:
+        # An int shown as '1' invites a quoted filter on a numeric column. Cheap to get
+        # right, and the filter-type check would only reject it afterwards.
+        v = str(v)
+        return v if numeric else f"'{v[:HINT_VALUE_CHARS]}'"
+
+    vals = col.get("values") or []
+    if vals and col.get("complete"):
+        return "one of: " + ", ".join(q(v) for v in vals)
+    if col.get("format"):
+        return f"stored as {col['format']}"
+    bits = []
+    if col.get("pattern"):
+        bits.append(f"pattern {col['pattern']}")
+    ex = col.get("examples") or vals
+    if ex:
+        bits.append("e.g. " + ", ".join(q(v) for v in ex[:HINT_EXAMPLES]))
+    return "; ".join(bits)
 
 
 def profile_text(qualified: str) -> str:
@@ -434,8 +484,13 @@ def render(sl: Slice) -> str:
            "   <- RAW feed text: one company appears under several spellings"
            if n in catalog.RAW_ENTITY_DIMENSIONS else "")
         for n in sl.dimensions)
-    filters = "\n".join(f"  {n:<28} {catalog.FILTERS[n]} "
-                        f"({catalog.column_type(catalog.FILTERS[n])})" for n in sl.filters)
+    def _filter_line(n: str) -> str:
+        col = catalog.FILTERS[n]
+        head = f"  {n:<28} {col} ({catalog.column_type(col)})"
+        hint = column_hint(col)
+        return f"{head}\n{'':<31}{hint}" if hint else head
+
+    filters = "\n".join(_filter_line(n) for n in sl.filters)
     head = ("METRICS — every metric aggregates over ONE table (its grain).\n" if sl.stuffed
             else f"METRICS — selected for this question; all aggregate over `{sl.grain}`.\n")
     joins = ""

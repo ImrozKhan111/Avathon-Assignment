@@ -5,12 +5,20 @@
     {
      "column": "chunks.chunk_id",
      "distinct": 924,
+     "examples": [
+      "CONTRACT-000088616304000010#022",
+      "CONTRACT-000088616304000010#045"
+     ],
      "nulls": 0,
      "role": "key"
     },
     {
      "column": "chunks.doc_id",
      "distinct": 20,
+     "examples": [
+      "CONTRACT-000088616304000010",
+      "CONTRACT-000088616304000010"
+     ],
      "nulls": 0,
      "role": "key"
     },
@@ -55,11 +63,16 @@
     {
      "column": "documents.doc_id",
      "distinct": 20,
+     "examples": [
+      "CONTRACT-000088616304000010",
+      "CONTRACT-000090310001500218"
+     ],
      "nulls": 0,
      "role": "key"
     },
     {
      "column": "documents.doc_type",
+     "complete": true,
      "distinct": 2,
      "nulls": 0,
      "role": "categorical",
@@ -77,11 +90,16 @@
     {
      "column": "documents.firm_id",
      "distinct": 6,
+     "examples": [
+      "FIRM-impax-laboratories-inc",
+      "FIRM-amneal-pharmaceuticals"
+     ],
      "nulls": 14,
      "role": "key"
     },
     {
      "column": "documents.registrant",
+     "complete": false,
      "distinct": 20,
      "nulls": 0,
      "role": "categorical",
@@ -103,12 +121,18 @@
     {
      "column": "documents.cik",
      "distinct": 20,
+     "examples": [
+      "0000886163",
+      "0001012270"
+     ],
      "nulls": 0,
+     "pattern": "99999999",
      "role": "key"
     },
     {
      "column": "documents.file_date",
      "distinct": 19,
+     "format": "YYYY-MM-DD",
      "nulls": 0,
      "range": [
       "2001-05-29",
@@ -151,6 +175,10 @@
     {
      "column": "firms.firm_id",
      "distinct": 1440,
+     "examples": [
+      "FIRM-aero-healthcare",
+      "FIRM-american-screening-llc"
+     ],
      "nulls": 0,
      "role": "key"
     },
@@ -168,6 +196,7 @@
     },
     {
      "column": "firms.parent",
+     "complete": true,
      "distinct": 4,
      "nulls": 1433,
      "role": "categorical",
@@ -190,6 +219,7 @@
     },
     {
      "column": "firms.is_registrant",
+     "complete": true,
      "distinct": 2,
      "nulls": 0,
      "role": "flag",
@@ -201,6 +231,9 @@
     {
      "column": "firms.cik",
      "distinct": 6,
+     "examples": [
+      "0000078003"
+     ],
      "nulls": 1434,
      "role": "key"
     }
@@ -213,17 +246,26 @@
     {
      "column": "products.product_ndc",
      "distinct": 341,
+     "examples": [
+      "0024-1596",
+      "0024-5761"
+     ],
      "nulls": 0,
      "role": "key"
     },
     {
      "column": "products.firm_id",
      "distinct": 11,
+     "examples": [
+      "FIRM-sanofi-aventis-deutschland-gmbh",
+      "FIRM-sanofi-aventis-u-s-llc"
+     ],
      "nulls": 0,
      "role": "key"
     },
     {
      "column": "products.labeler_name",
+     "complete": false,
      "distinct": 21,
      "nulls": 0,
      "role": "categorical",
@@ -245,11 +287,16 @@
     {
      "column": "products.labeler_code",
      "distinct": 19,
+     "examples": [
+      "0075",
+      "0075"
+     ],
      "nulls": 0,
      "role": "key"
     },
     {
      "column": "products.generic_name",
+     "complete": false,
      "distinct": 125,
      "nulls": 0,
      "role": "categorical",
@@ -270,6 +317,7 @@
     },
     {
      "column": "products.norm_drug",
+     "complete": false,
      "distinct": 118,
      "nulls": 0,
      "role": "categorical",
@@ -290,6 +338,7 @@
     },
     {
      "column": "products.brand_name",
+     "complete": false,
      "distinct": 137,
      "nulls": 10,
      "role": "categorical",
@@ -310,6 +359,7 @@
     },
     {
      "column": "products.dosage_form",
+     "complete": false,
      "distinct": 32,
      "nulls": 0,
      "role": "categorical",
@@ -330,6 +380,7 @@
     },
     {
      "column": "products.route",
+     "complete": true,
      "distinct": 11,
      "nulls": 14,
      "role": "categorical",
@@ -349,6 +400,7 @@
     },
     {
      "column": "products.marketing_category",
+     "complete": true,
      "distinct": 10,
      "nulls": 0,
      "role": "categorical",
@@ -367,6 +419,7 @@
     },
     {
      "column": "products.product_type",
+     "complete": true,
      "distinct": 4,
      "nulls": 0,
      "role": "categorical",
@@ -380,6 +433,7 @@
     {
      "column": "products.marketing_start_date",
      "distinct": 146,
+     "format": "YYYY-MM-DD",
      "nulls": 0,
      "range": [
       "1976-01-01",
@@ -396,12 +450,20 @@
     {
      "column": "recalls.recall_number",
      "distinct": 17897,
+     "examples": [
+      "D-0057-2016",
+      "D-0060-2025"
+     ],
      "nulls": 0,
      "role": "key"
     },
     {
      "column": "recalls.firm_id",
      "distinct": 1375,
+     "examples": [
+      "FIRM-actavis-laboratories-fl-inc",
+      "FIRM-altaire-pharmaceuticals-inc"
+     ],
      "nulls": 0,
      "role": "key"
     },
@@ -413,6 +475,7 @@
     },
     {
      "column": "recalls.classification",
+     "complete": true,
      "distinct": 3,
      "nulls": 0,
      "role": "categorical",
@@ -424,6 +487,7 @@
     },
     {
      "column": "recalls.status",
+     "complete": true,
      "distinct": 3,
      "nulls": 0,
      "role": "categorical",
@@ -459,6 +523,7 @@
     },
     {
      "column": "recalls.voluntary_mandated",
+     "complete": true,
      "distinct": 2,
      "nulls": 35,
      "role": "categorical",
@@ -481,6 +546,7 @@
     },
     {
      "column": "recalls.state",
+     "complete": false,
      "distinct": 49,
      "nulls": 1084,
      "role": "categorical",
@@ -501,6 +567,7 @@
     },
     {
      "column": "recalls.country",
+     "complete": false,
      "distinct": 24,
      "nulls": 1,
      "role": "categorical",
@@ -522,6 +589,7 @@
     {
      "column": "recalls.recall_initiation_date",
      "distinct": 2610,
+     "format": "YYYY-MM-DD",
      "nulls": 0,
      "range": [
       "2006-02-24",
@@ -532,6 +600,7 @@
     {
      "column": "recalls.center_classification_date",
      "distinct": 2391,
+     "format": "YYYY-MM-DD",
      "nulls": 0,
      "range": [
       "2012-06-11",
@@ -542,6 +611,7 @@
     {
      "column": "recalls.termination_date",
      "distinct": 1642,
+     "format": "YYYY-MM-DD",
      "nulls": 3094,
      "range": [
       "2012-07-05",
@@ -552,6 +622,7 @@
     {
      "column": "recalls.report_date",
      "distinct": 732,
+     "format": "YYYY-MM-DD",
      "nulls": 0,
      "range": [
       "2012-06-20",
@@ -568,17 +639,27 @@
     {
      "column": "shortages.shortage_id",
      "distinct": 1624,
+     "examples": [
+      "SHTG-00040",
+      "SHTG-00080"
+     ],
      "nulls": 0,
+     "pattern": "AAAA-99999",
      "role": "key"
     },
     {
      "column": "shortages.firm_id",
      "distinct": 129,
+     "examples": [
+      "FIRM-abbvie-inc",
+      "FIRM-accord-healthcare-inc"
+     ],
      "nulls": 0,
      "role": "key"
     },
     {
      "column": "shortages.company_name",
+     "complete": false,
      "distinct": 132,
      "nulls": 0,
      "role": "categorical",
@@ -599,6 +680,7 @@
     },
     {
      "column": "shortages.generic_name",
+     "complete": false,
      "distinct": 238,
      "nulls": 0,
      "role": "categorical",
@@ -619,6 +701,7 @@
     },
     {
      "column": "shortages.norm_drug",
+     "complete": false,
      "distinct": 224,
      "nulls": 0,
      "role": "categorical",
@@ -639,6 +722,7 @@
     },
     {
      "column": "shortages.dosage_form",
+     "complete": false,
      "distinct": 25,
      "nulls": 17,
      "role": "categorical",
@@ -665,6 +749,7 @@
     },
     {
      "column": "shortages.status",
+     "complete": true,
      "distinct": 3,
      "nulls": 0,
      "role": "categorical",
@@ -676,6 +761,7 @@
     },
     {
      "column": "shortages.availability",
+     "complete": true,
      "distinct": 4,
      "nulls": 447,
      "role": "categorical",
@@ -688,6 +774,7 @@
     },
     {
      "column": "shortages.shortage_reason",
+     "complete": true,
      "distinct": 8,
      "nulls": 1192,
      "role": "categorical",
@@ -704,6 +791,7 @@
     },
     {
      "column": "shortages.therapeutic_category",
+     "complete": false,
      "distinct": 58,
      "nulls": 0,
      "role": "categorical",
@@ -725,18 +813,27 @@
     {
      "column": "shortages.package_ndc",
      "distinct": 1576,
+     "examples": [
+      "63323-486-27",
+      "50458-586-01"
+     ],
      "nulls": 0,
      "role": "key"
     },
     {
      "column": "shortages.labeler_code",
      "distinct": 179,
+     "examples": [
+      "63323",
+      "50458"
+     ],
      "nulls": 0,
      "role": "key"
     },
     {
      "column": "shortages.initial_posting_date",
      "distinct": 198,
+     "format": "YYYY-MM-DD",
      "nulls": 0,
      "range": [
       "2012-01-01",
@@ -747,6 +844,7 @@
     {
      "column": "shortages.update_date",
      "distinct": 134,
+     "format": "YYYY-MM-DD",
      "nulls": 0,
      "range": [
       "2023-04-28",
@@ -756,6 +854,7 @@
     },
     {
      "column": "shortages.update_type",
+     "complete": true,
      "distinct": 3,
      "nulls": 0,
      "role": "categorical",
