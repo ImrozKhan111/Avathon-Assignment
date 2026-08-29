@@ -313,15 +313,34 @@ Stated plainly rather than left to be discovered:
 
   `TRIAGE_LOG=off` silences them; `TRIAGE_LOG=path` appends to a file. Answers go to stdout
   and logs to stderr, so piping output stays clean.
-- **Evals are not regression testing, and there is no CI.** The nine suites assert
-  hand-written cases at a point in time. Nothing persists a result, so no run is ever compared
-  against the last one; nothing measures latency or throughput; and there are no static gates
-  — `eval/harness.py` never exits non-zero, so a collapse would print and pass. Real
-  regression testing needs a results database keyed by commit, per-task accuracy thresholds,
-  and latency and throughput budgets that fail the build. There is no CI config at all, and
-  the five suites that would catch a *model* regression (gate, planner, sql, synth, e2e) make
-  live calls, so they run when someone remembers — exactly where such a regression hides. The
+- **Evals are not regression testing, and the instrument itself is unversioned.** The nine
+  suites assert hand-written cases at a point in time. Nothing persists a result, so no run is
+  ever compared against the last one; nothing measures latency or throughput; and there are no
+  static gates — `eval/harness.py` never exits non-zero, so a collapse would print and pass.
+
+  Worse than the missing history is that the measuring instrument moves. Neither the case
+  files (`eval/*_cases.py`) nor the methodology — which checks a suite applies, defined in
+  `eval/run_*.py` — carries a version. Adding a case changes the denominator; editing a
+  predicate changes what the score means. "74/74" this week and "74/74" last week may not be
+  describing the same measurement, and nothing would reveal that.
+
+  Real regression testing here needs: a results database keyed by commit, the case set and
+  check definitions versioned and stored *with* each result, per-task accuracy thresholds, and
+  latency and throughput budgets that fail the build. There is no CI config at all, and the
+  five suites that would catch a *model* regression (gate, planner, sql, synth, e2e) make live
+  calls, so they run when someone remembers — exactly where such a regression hides. The
   deterministic three prove the compiler still compiles and say nothing about routing.
+- **No LLM-as-judge, on purpose.** Every scoring predicate is deterministic — `check(...)` on
+  whether the plan filtered on the resolved id, whether a figure was retyped rather than
+  substituted, whether a citation is one retrieval actually returned. Every `Claude(...)` in
+  `eval/` is the system under test, never a scorer.
+
+  This is a deliberate trade. A model judge makes scores cheap to write and hard to compare,
+  because the judge becomes part of the instrument: its prompt and model version have to be
+  recorded alongside every result and versioned in the same store, or a score movement cannot
+  be attributed to the system rather than to the judge. That cost is worth paying for
+  open-ended answer quality, which nothing here currently measures — and if a judge is added,
+  the versioning belongs in place *before* the first judged run, not after.
 - **No UAT.** The HITL path works and has never been used: 192 mentions sit at
   `pending_sme` and **zero** have ever been adjudicated by a person. No domain expert has
   reviewed a single answer, so every quality claim here is the system marking its own

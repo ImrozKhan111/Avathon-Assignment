@@ -99,14 +99,25 @@ not code.
   `rbac_denied_tables` and `PolicyDenied` is a typed outcome, but nothing passes it: a hook,
   not a feature. Table denial is the easy half; retrieval needs per-chunk filtering *before*
   fusion, or a passage the user may not see still shapes the ranking of the ones they may.
-- **Evals are not regression testing, and there is no CI.** The suites assert hand-written
-  cases at a point in time. Nothing persists a result, so no run is compared against the last
-  one; there is no latency or throughput measurement anywhere; and there are no static gates —
-  the harness never exits non-zero, so even a collapse would print and pass. Real regression
-  testing needs a results database keyed by commit, per-task accuracy thresholds, and latency
-  and throughput budgets that fail the build. No CI runs any of it, and the five suites that
-  would catch a *model* regression cost money, so they run when someone remembers — exactly
-  where such a regression hides.
+- **Evals are not regression testing, and the instrument itself is unversioned.** The suites
+  assert hand-written cases at a point in time. Nothing persists a result, so no run is
+  compared against the last; nothing measures latency or throughput; and there are no static
+  gates — the harness never exits non-zero, so a collapse would print and pass. Worse, the
+  measuring instrument moves: neither the CASES nor the METHODOLOGY carries a version, so
+  adding a case changes the denominator and editing a predicate changes what the score means,
+  and "74/74" this week and last may not describe the same thing. Real regression testing
+  needs a results database keyed by commit, versioned case sets and check definitions stored
+  with each result, per-task accuracy thresholds, and latency and throughput budgets that fail
+  the build. No CI runs any of it, and the five suites that would catch a *model* regression
+  make live calls, so they run when someone remembers — exactly where such a regression hides.
+- **No LLM judges anywhere — deliberately.** Every scoring predicate is deterministic: does
+  the plan filter on the resolved id, did a figure get retyped instead of substituted, is the
+  citation one retrieval actually returned. A model judge would make the scores cheap to write
+  and impossible to compare, because the judge is then part of the instrument: its prompt and
+  model version would have to be recorded alongside every result, or a score change could not
+  be attributed to the system rather than the judge. That cost is worth paying for open-ended
+  answer quality, which nothing here measures — and it is the first thing I would add, with
+  the versioning in place before the first judged run rather than after.
 - **No UAT.** The HITL path works and has never been used: 192 mentions sit at `pending_sme`,
   **zero** adjudicated. No domain expert has reviewed an answer, so every quality claim here
   is the system marking its own homework against cases I wrote.
