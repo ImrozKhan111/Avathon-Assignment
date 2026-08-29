@@ -17,9 +17,7 @@ data/sessions.db
 data/sources/fda_recalls.json
 data/sources/fda_firms.json
 
-# Raw markup as fetched. Kept on disk so re-parsing never needs the network again; not
-# committed, because the parsed corpus in data/corpus/ is what the build reads.
-data/raw_html/
+*.tmp
 
 # NOT ignored, deliberately: data/extractions.json — the entity-extraction cache, keyed by
 # chunk content hash. ~900 KB, and regenerating it is 1,240 model calls (~5 minutes, a few

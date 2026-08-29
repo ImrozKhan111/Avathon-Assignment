@@ -49,8 +49,8 @@ questions would be two unrelated lookups rather than one joined answer.
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-python -m data.ingest        # snapshot -> SQLite. Offline, ~5s, no API key.
-pytest -q                    # 214 tests, offline, ~3s, no API key
+python -m data.build         # the whole offline build. ~10s, no API key, no network.
+pytest -q                    # 314 tests, offline, ~3s, no API key
 
 echo 'ANTHROPIC_API_KEY=sk-ant-...' > .env      # answering questions needs a key
 
@@ -59,6 +59,21 @@ python cli.py "which firms have the most drug shortages"
 python cli.py "what is the remedy if a supplier delivers late"
 python cli.py "how many shortages does Hospira have and what does its contract say about termination for breach"
 ```
+
+`data.build` is the only build step: snapshot → SQLite → BM25 index → entity mentions →
+entity graph. It is offline and free because the extraction cache is committed; a chunk the
+cache has never seen is the only thing that costs anything, and there are none until the
+corpus changes.
+
+Three inputs are committed and everything else is derived from them:
+
+| | | |
+|---|---|---|
+| `data/sources/*.json.gz` | 5.5 MB | the openFDA snapshot |
+| `data/corpus/**/*.txt` | 1.3 MB | 20 SEC documents |
+| `data/extractions.json` | 1.0 MB | entity extraction, 884 model calls, cached by chunk hash |
+| `data/supply_qa.db` | derived | rebuilt by `data.build` in seconds — not committed |
+| `data/sessions.db` | runtime | conversation history — not committed |
 
 Re-fetching the source data is a separate, rarely-run step:
 
