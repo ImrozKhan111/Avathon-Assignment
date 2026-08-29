@@ -90,16 +90,72 @@ def _blocked(status: int, body: bytes) -> bool:
     return status in (403, 429) or (len(body) < 64 and b"Not found" in body)
 
 
+# EDGAR wraps every disseminated document in an SGML header before the content:
+#
+#     <TYPE>EX-10
+#     <SEQUENCE>4
+#     <FILENAME>ex10-275.txt
+#     <DESCRIPTION>EXHIBIT 10.275
+#     <TEXT>
+#        ...the actual agreement...
+#     </TEXT>
+#
+# Replacing every tag with a space turns those four lines into prose — "EX-10 4 ex10-275.txt
+# EXHIBIT 10.275" — which then gets chunked, indexed and retrieved as though it were contract
+# language. The header is machine metadata; the document is what is inside <TEXT>.
+_EDGAR_TEXT = re.compile(r"(?is)<TEXT>(.*?)(?:</TEXT>|\Z)")
+
+
+def strip_edgar_header(t: str) -> str:
+    m = _EDGAR_TEXT.search(t)
+    return m.group(1) if m else t
+
+
+def _table_to_text(html_table: str) -> str:
+    """A table rendered as delimited rows rather than flattened into a word soup.
+
+    `</tr>` -> newline and `<td>` -> space turns a supply schedule into an undelimited run
+    of numbers, and nothing downstream can tell which figure belonged to which column. Rows
+    and cells are cheap to keep and impossible to recover once lost.
+    """
+    rows = []
+    for row in re.findall(r"(?is)<tr[^>]*>(.*?)</tr>", html_table):
+        cells = [re.sub(r"(?s)<[^>]+>", " ", c) for c in
+                 re.findall(r"(?is)<t[dh][^>]*>(.*?)</t[dh]>", row)]
+        cells = [html.unescape(c).replace("\xa0", " ") for c in cells]
+        cells = [" ".join(c.split()) for c in cells]
+        if any(cells):
+            rows.append(" | ".join(cells))
+    return "\n".join(rows)
+
+
 def html_to_text(raw: bytes) -> str:
+    """Markup to text, keeping the boundaries the markup encoded.
+
+    The block structure is the only reliable record of where a section starts. Flattening it
+    and then recovering headings with regexes over the result does not work — 639 of 968
+    stored headings turned out to be body text, because the wrapping that made a heading
+    identifiable was gone before anything looked for one.
+    """
     t = raw.decode("utf-8", errors="ignore")
     t = re.sub(r"(?s)<(script|style|noscript).*?</\1>", " ", t)
     t = re.sub(r"(?s)<!--.*?-->", " ", t)
-    t = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</tr>", "\n", t)
+    t = strip_edgar_header(t)
+
+    # Tables first, before tag-stripping can destroy their rows and cells.
+    t = re.sub(r"(?is)<table[^>]*>.*?</table>",
+               lambda m: "\n\n" + _table_to_text(m.group(0)) + "\n\n", t)
+
+    # A block close is a PARAGRAPH break, not a line break. Chunking splits on blank lines,
+    # so collapsing these to "\n" hid every boundary the document actually declared.
+    t = re.sub(r"(?i)</(p|div|tr|li|h[1-6]|blockquote)>", "\n\n", t)
+    t = re.sub(r"(?i)<br\s*/?>", "\n", t)
     t = re.sub(r"<[^>]+>", " ", t)
     t = html.unescape(t)
     t = t.replace("\xa0", " ").replace("​", "")
     t = re.sub(r"[ \t]+", " ", t)
-    t = re.sub(r"\n\s*\n\s*\n+", "\n\n", t)
+    t = re.sub(r" *\n *", "\n", t)
+    t = re.sub(r"\n{3,}", "\n\n", t)
     return t.strip()
 
 
