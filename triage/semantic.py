@@ -57,6 +57,31 @@ def _grain(plan) -> str:
     return next(iter(grains))
 
 
+def _distinct_alternative(grain: str, many_tables: list[str]) -> list[str]:
+    """A metric that answers the same question WITHOUT fanning out, if the catalogue has one.
+
+    Fan-out happens when a plan counts a parent while grouping by a child column: `firm_count`
+    (grain firms) by `status` (shortages) counts Hospira once per shortage. But the question
+    behind that plan is usually answerable — from the CHILD grain, counting the parent key
+    distinctly. `COUNT(DISTINCT shortages.firm_id)` is immune to the multiplication, because
+    the duplicate rows carry a duplicate key.
+
+    So this looks for exactly that shape and names it. Refusing when a correct plan exists in
+    the catalogue is a worse failure than the double-count: the user is told "no", the model
+    has no way to recover, and the data was there all along.
+    """
+    alts = []
+    for t in many_tables:
+        for fk in catalog.FKS:
+            if fk["child"] != t or fk["parent"] != grain:
+                continue
+            want = f"COUNT(DISTINCT {t}.{fk['on'][0]})".lower()
+            for name, spec in catalog.METRICS.items():
+                if spec["grain"] == t and spec["sql"].lower().replace(" ", "") == want.replace(" ", ""):
+                    alts.append(name)
+    return sorted(set(alts))
+
+
 def build_join_plan(plan) -> dict:
     """Resolve the FROM grain + the JOIN steps needed to reach every dimension/filter/metric
     table. Runs checks 1 and 2. Returns {grain, steps:[{table,on,to_many}], fanout:[...]}.
@@ -123,11 +148,23 @@ def build_join_plan(plan) -> dict:
             fanout.append(f"{t} (1:many via {edge['on']})")
 
     if fanout:
-        # a grain aggregate over any 1:many join multiplies rows → wrong total. Refuse, with
-        # the offending path, rather than silently return a double-counted number.
+        # A grain aggregate over any 1:many join multiplies rows → wrong total. Never return
+        # the number; `firm_count` by shortage status would report 1,624 firms where there
+        # are 1,440, with Hospira counted 195 times. That is the dangerous kind of wrong —
+        # right order of magnitude, no error, invisible in review.
+        #
+        # But refuse only if nothing else answers it. The catalogue usually holds a metric
+        # that does, at the child grain with a DISTINCT key, and saying "no" while a correct
+        # plan sits one name away is its own failure. Naming it makes the repair loop useful:
+        # a rejected plan goes back with the fix attached, not just the diagnosis.
+        many_tables = [s_["table"] for s_ in steps if s_["to_many"]]
+        alts = _distinct_alternative(grain, many_tables)
+        hint = (f"; use {' or '.join(alts)} instead, which counts distinct {grain} "
+                f"from the {many_tables[0]} grain and is immune to the fan-out") if alts else ""
         raise FanoutError(
-            f"aggregating {grain} across a 1:many join would double-count: {', '.join(fanout)}",
-            grain=grain, joins=fanout)
+            f"aggregating {grain} across a 1:many join would double-count: "
+            f"{', '.join(fanout)}{hint}",
+            grain=grain, joins=fanout, alternatives=alts)
 
     return {"grain": grain, "steps": steps, "fanout": fanout}
 

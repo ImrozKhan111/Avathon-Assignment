@@ -1,7 +1,7 @@
 """The semantic checks — the class of bug that returns a number instead of an error."""
 import pytest
 
-from triage import compiler, db
+from triage import compiler, db, semantic
 from triage.plan import QueryPlan
 from triage.errors import NoJoinPathError, FanoutError, FilterTypeError, SemanticError
 
@@ -73,3 +73,36 @@ def test_citation_check_flags_ungrounded_ids():
     from triage import semantic
     assert semantic.check_citations(["A#1", "B#2"], ["A#1"]) == ["B#2"]
     assert semantic.check_citations(["A#1"], ["A#1", "B#2"]) == []
+
+
+# ---------------------------------------------------------------- fan-out names the way out
+def test_fanout_names_the_metric_that_would_work():
+    """Refusing is right; refusing SILENTLY is not. `firm_count` by shortage status fans out
+    — Hospira has 195 shortages, so it would be counted 195 times and the answer would read
+    1,624 firms where there are 1,440. But the question is answerable: `distinct_firm_count`
+    counts distinct firm_ids from the shortages grain, where duplicate rows carry duplicate
+    keys. Saying "no" with a correct plan one name away is its own failure, and the repair
+    loop can only act on a diagnosis that includes the fix."""
+    with pytest.raises(FanoutError) as ei:
+        semantic.build_join_plan(
+            QueryPlan(metrics=["firm_count"], dimensions=["status"], limit=5))
+    assert ei.value.context["alternatives"] == ["distinct_firm_count"]
+    assert "distinct_firm_count" in str(ei.value)
+
+
+def test_the_suggested_alternative_actually_compiles_and_is_not_inflated():
+    """The suggestion has to be true, not plausible — so run it."""
+    con = db.connect()
+    sql, params, _ = compiler.compile(
+        QueryPlan(metrics=["distinct_firm_count"], dimensions=["status"], limit=50))
+    total = sum(r[-1] for r in con.execute(sql, params).fetchall())
+    firms = con.execute("SELECT COUNT(*) FROM firms").fetchone()[0]
+    assert 0 < total <= firms, "a distinct count must not exceed the firms table"
+
+
+def test_no_alternative_is_invented_when_the_catalogue_has_none():
+    """The hint is derived from the catalogue, so it stays empty rather than guessing."""
+    with pytest.raises(FanoutError) as ei:
+        semantic.build_join_plan(
+            QueryPlan(metrics=["product_count"], dimensions=["classification"], limit=5))
+    assert ei.value.context["alternatives"] == []
