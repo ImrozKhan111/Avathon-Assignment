@@ -63,7 +63,10 @@ class LinkedMention:
     type: str
     evidence: str
     confidence: str       # the extractor's, about the SPAN
-    firm_id: str | None = None      # the link, when one was made
+    # The structured thing this mention was grounded to, when one was found. Generic
+    # because the targets are: a firm id for ORG, and the canonical VALUE for the rest --
+    # a drug name is its own identifier, there being no drug table to hold a surrogate key.
+    ref_id: str | None = None
     score: float = 0.0              # the linker's, about the MATCH
     status: str = "unlinked"        # 'linked' | 'unlinked' | 'pending_sme'
     reason: str = ""
@@ -77,20 +80,67 @@ CREATE TABLE IF NOT EXISTS chunk_entity (
   type       TEXT NOT NULL,   -- an ontology entity type
   evidence   TEXT,            -- the sentence it came from; the only way to check a link
   confidence TEXT,            -- the extractor's confidence in the SPAN
-  firm_id    TEXT,            -- the structured row, when one was found
+  ref_id     TEXT,            -- a firm id, or a canonical value like drug:colchicine
   score      REAL,            -- the linker's confidence in the MATCH
   status     TEXT NOT NULL,   -- 'linked' | 'unlinked' | 'pending_sme'
   reason     TEXT,
   PRIMARY KEY (chunk_id, normalised, type),
   FOREIGN KEY (chunk_id) REFERENCES chunks(chunk_id));
-CREATE INDEX IF NOT EXISTS idx_chunk_entity_firm ON chunk_entity(firm_id);
+CREATE INDEX IF NOT EXISTS idx_chunk_entity_ref ON chunk_entity(ref_id);
 CREATE INDEX IF NOT EXISTS idx_chunk_entity_status ON chunk_entity(status);
 CREATE INDEX IF NOT EXISTS idx_chunk_entity_type ON chunk_entity(type);
 """
 
 # Only these types have an id to link to. The rest are extracted and stored unlinked, which
 # is a real outcome — see `triage/concepts.py` for how that is derived rather than declared.
-LINKABLE = {"ORG"}
+# What each non-ORG type is grounded to, as (table, column) pairs. ORG is absent because it
+# has a real resolver — many spellings collapse onto one firm and that needs evidence. These
+# do not: a drug name either matches a value in the data or it does not, so the whole of
+# their linking is "is this string one of the values, unambiguously".
+GROUNDING: dict[str, list[tuple[str, str]]] = {
+    "DRUG":    [("shortages", "norm_drug"), ("products", "norm_drug"),
+                ("products", "generic_name")],
+    "PRODUCT": [("products", "brand_name")],
+    "GEO":     [("recalls", "country"), ("recalls", "state")],
+}
+LINKABLE = {"ORG", *GROUNDING}
+
+_VALUE_INDEX: dict[str, dict[str, dict[str, str]]] | None = None
+
+
+def value_index(con, rebuild: bool = False) -> dict[str, dict[str, dict[str, str]]]:
+    """{type: {normalised value: {canonical values}}} for every non-ORG groundable type.
+
+    A set, not a value, because UNIQUENESS is the whole test. Normalisation collapses
+    "LIDODERM ®" and "Lidoderm" onto one key, which is the point — but it can also collapse
+    two genuinely different things, and a mention matching both is exactly the case that must
+    not be guessed. Ambiguity here is answerable by a person and unanswerable by a string
+    comparison, so it becomes a question rather than a link.
+    """
+    global _VALUE_INDEX
+    if _VALUE_INDEX is not None and not rebuild:
+        return _VALUE_INDEX
+    idx: dict[str, dict[str, dict[str, str]]] = {}
+    for etype, sources in GROUNDING.items():
+        bucket: dict[str, dict[str, str]] = {}
+        for table, column in sources:
+            try:
+                rows = con.execute(
+                    f"SELECT DISTINCT {column} FROM {table} WHERE {column} IS NOT NULL")
+            except Exception:
+                continue                       # a column the schema does not have
+            for (raw,) in rows:
+                key = normalise(str(raw))
+                if not key:
+                    continue
+                # Keyed by casefold, valued by the first raw spelling seen. Without the fold,
+                # `norm_drug` holding both "Testosterone" and "testosterone" counted as two
+                # candidates and the mention was queued for a person to choose between a
+                # string and itself. Ambiguity has to mean two different THINGS.
+                bucket.setdefault(key, {}).setdefault(str(raw).casefold(), str(raw))
+        idx[etype] = bucket
+    _VALUE_INDEX = idx
+    return idx
 
 
 def link(con, chunk_id: str, surface: str, etype: str,
@@ -101,6 +151,21 @@ def link(con, chunk_id: str, surface: str, etype: str,
     if etype not in LINKABLE:
         m.reason = f"{etype} has no identifier in this schema"
         return m
+
+    if etype in GROUNDING:
+        # No resolver, because there is nothing to resolve: a drug name is either one of the
+        # values in the data or it is not. The only judgement is uniqueness.
+        hits = value_index(con).get(etype, {}).get(m.normalised, {})
+        if not hits:
+            m.reason = f"no {etype.lower()} in the data matches this name"
+        elif len(hits) > 1:
+            m.status = "pending_sme"
+            m.reason = f"ambiguous: matches {sorted(hits.values())[:3]}"
+        else:
+            m.ref_id = f"{etype.lower()}:{next(iter(hits.values()))}"
+            m.status, m.score, m.reason = "linked", 1.0, "exact value match"
+        return m
+
     # Exact evidence only — see `linker.resolve_one`. Documents write names in
     # full, so a prefix or edit-distance match here is a coincidence, not an
     # abbreviation.
@@ -111,7 +176,7 @@ def link(con, chunk_id: str, surface: str, etype: str,
         return m
     m.score = round(best.score, 3)
     if resolved.status == "resolved":
-        m.firm_id, m.status, m.reason = best.firm_id, "linked", "resolved by the linker"
+        m.ref_id, m.status, m.reason = best.firm_id, "linked", "resolved by the linker"
     else:
         # Ambiguous, or too weak to trust. Never guessed — a wrong link attributes a clause
         # to the wrong company and reads perfectly well while doing it.
@@ -121,12 +186,20 @@ def link(con, chunk_id: str, surface: str, etype: str,
 
 
 def persist(con, mentions: list[LinkedMention]) -> dict:
+    # `CREATE TABLE IF NOT EXISTS` is silent about a table that exists with the WRONG shape,
+    # which is how a schema change turns into `no such column` half an hour into a build. The
+    # column that moved is `firm_id` -> `ref_id`, because the reference stopped being a firm.
+    # Dropping is safe here and only here: the build re-links every mention from the cache on
+    # every run, so this table is derived rather than accumulated.
+    cols = {r[1] for r in con.execute("PRAGMA table_info(chunk_entity)")}
+    if cols and "ref_id" not in cols:
+        con.execute("DROP TABLE chunk_entity")
     con.executescript(SCHEMA)
     con.executemany(
         "INSERT OR REPLACE INTO chunk_entity(chunk_id, surface, normalised, type, evidence, "
-        "confidence, firm_id, score, status, reason) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        "confidence, ref_id, score, status, reason) VALUES (?,?,?,?,?,?,?,?,?,?)",
         [(m.chunk_id, m.surface, m.normalised, m.type, m.evidence[:400], m.confidence,
-          m.firm_id, m.score, m.status, m.reason[:200]) for m in mentions])
+          m.ref_id, m.score, m.status, m.reason[:200]) for m in mentions])
     con.commit()
     counts: dict[str, int] = {"total": len(mentions)}
     for m in mentions:
@@ -146,7 +219,7 @@ def chunks_mentioning(con, firm_ids: list[str]) -> set[str]:
     q = ",".join("?" * len(firm_ids))
     return {r[0] for r in con.execute(
         f"SELECT DISTINCT chunk_id FROM chunk_entity "
-        f"WHERE firm_id IN ({q}) AND status = 'linked'", firm_ids)}
+        f"WHERE ref_id IN ({q}) AND status = 'linked'", firm_ids)}
 
 
 def review_queue(con, limit: int = 50) -> list[dict]:
@@ -154,7 +227,7 @@ def review_queue(con, limit: int = 50) -> list[dict]:
     one decision covers every chunk that used it."""
     return [dict(r) for r in con.execute(
         "SELECT normalised, type, max(surface) AS surface, count(*) AS n_chunks, "
-        "       max(firm_id) AS best_firm, max(score) AS best_score, max(reason) AS reason "
+        "       max(ref_id) AS best_ref, max(score) AS best_score, max(reason) AS reason "
         "FROM chunk_entity WHERE status = 'pending_sme' "
         "GROUP BY normalised, type ORDER BY n_chunks DESC LIMIT ?", (limit,))]
 
@@ -172,7 +245,7 @@ def record_sme_decision(con, normalised: str, etype: str, firm_id: str | None,
                         reason: str = "") -> int:
     """A person's verdict, applied to every chunk that used the surface."""
     cur = con.execute(
-        "UPDATE chunk_entity SET firm_id = ?, status = ?, reason = ? "
+        "UPDATE chunk_entity SET ref_id = ?, status = ?, reason = ? "
         "WHERE normalised = ? AND type = ?",
         (firm_id, "linked" if firm_id else "unlinked",
          reason or "reviewed by an expert", normalised, etype))

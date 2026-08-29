@@ -130,8 +130,8 @@ def main() -> int:
     con.executescript("DROP TABLE IF EXISTS graph_mention; DROP TABLE IF EXISTS graph_entity;")
     g = graph.GraphStore(con)
     for m in linked:
-        eid = graph.entity_id(m.type, m.normalised, m.firm_id)
-        g.upsert_entity(eid, m.type, m.surface, m.normalised, m.firm_id, m.status)
+        eid = graph.entity_id(m.type, m.normalised, m.ref_id)
+        g.upsert_entity(eid, m.type, m.surface, m.normalised, m.ref_id, m.status)
         g.link(eid, m.chunk_id, m.surface, m.evidence, m.confidence)
     g.commit()
     s = g.stats()
