@@ -351,14 +351,19 @@ def load_documents(alias_map: dict) -> tuple[list[dict], list[dict]]:
         [meta_by_id.get(doc_id, {"doc_id": doc_id}) for _, doc_id, _ in present], alias_map)
 
     for path, doc_id, doc_type in present:
-        # The markup is the source. `data/corpus/*.txt` is what we made of it, kept so a
-        # clone without the raw still builds — but when the raw is there it wins, because
-        # a <p> IS a paragraph and nothing has to be inferred from wrapped lines.
-        raw_html = os.path.join(HERE, "raw_html", doc_id + ".html")
-        if os.path.exists(raw_html):
-            text = open(raw_html, encoding="utf-8", errors="ignore").read()
-        else:
-            text = open(path).read()
+        # `data/corpus/*.txt` is the single source, and deliberately the ONLY one.
+        #
+        # This briefly preferred `data/raw_html/` when that directory existed, which made the
+        # build depend on an untracked path: the same commit produced 884 chunks with the
+        # directory absent and 792 with it partly filled. A build whose output depends on
+        # what happens to be lying around is not reproducible, and reproducibility is the
+        # entire reason the snapshot under data/sources/ is committed at all.
+        #
+        # Reading the markup is better — a <p> IS a paragraph, where flattened text has to
+        # be guessed at. `doctree.from_html` implements it and is tested. Switching to it is
+        # a corpus change: re-fetch every document, commit the markup, and drop this path.
+        # Half of each is worse than either.
+        text = open(path).read()
         meta = meta_by_id.get(doc_id, {})
         cs = chunk_document(text, doc_type)
         docs.append({

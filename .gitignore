@@ -19,9 +19,10 @@ data/sources/fda_firms.json
 
 *.tmp
 
-# NOT ignored, deliberately: data/raw_html/*.html. That is the SOURCE — what EDGAR
-# actually served. data/corpus/*.txt is derived from it and kept only so a clone without
-# the markup still builds.
+# The build reads data/corpus/*.txt and nothing else. If markup is ever fetched, it must
+# be fetched for EVERY document and committed in one change — a corpus half in one format
+# and half in another makes the build depend on which files happen to be present.
+data/raw_html/
 
 # NOT ignored, deliberately: data/extractions.json — the entity-extraction cache, keyed by
 # chunk content hash. ~900 KB, and regenerating it is 1,240 model calls (~5 minutes, a few
