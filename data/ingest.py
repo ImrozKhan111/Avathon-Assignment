@@ -294,7 +294,7 @@ def chunk_document(text: str, doc_type: str,
     """
     from triage import doctree
 
-    nodes = doctree.from_text(text)
+    nodes = doctree.parse(text)
     blocks = doctree.blocks(nodes)
     if not blocks:
         return []
@@ -351,7 +351,14 @@ def load_documents(alias_map: dict) -> tuple[list[dict], list[dict]]:
         [meta_by_id.get(doc_id, {"doc_id": doc_id}) for _, doc_id, _ in present], alias_map)
 
     for path, doc_id, doc_type in present:
-        text = open(path).read()
+        # The markup is the source. `data/corpus/*.txt` is what we made of it, kept so a
+        # clone without the raw still builds — but when the raw is there it wins, because
+        # a <p> IS a paragraph and nothing has to be inferred from wrapped lines.
+        raw_html = os.path.join(HERE, "raw_html", doc_id + ".html")
+        if os.path.exists(raw_html):
+            text = open(raw_html, encoding="utf-8", errors="ignore").read()
+        else:
+            text = open(path).read()
         meta = meta_by_id.get(doc_id, {})
         cs = chunk_document(text, doc_type)
         docs.append({

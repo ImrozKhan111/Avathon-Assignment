@@ -12,10 +12,11 @@ A tree fixes both. Sections nest, so every block carries the path that gets to i
 — and the chunker cuts blocks rather than guessing boundaries. Every node keeps its
 character span, so anything derived from it can be traced back to the source file.
 
-TWO INPUTS, ONE OUTPUT. `from_html` uses the markup, which is what the boundaries actually
-are. `from_text` is the fallback for a corpus already flattened, and it is strictly worse —
-it infers boundaries the markup had stated. Both produce the same node shape so nothing
-downstream cares which ran.
+TWO INPUTS, ONE OUTPUT. `from_html` reads the markup, which is where the boundaries actually
+are: a `<p>` IS a paragraph and an `<h2>` IS a heading, so nothing has to be inferred.
+`from_text` is the fallback for a document whose markup was not kept, and it is strictly
+worse — it guesses at boundaries the markup had stated outright. Both return the same nodes,
+so nothing downstream cares which ran.
 """
 from __future__ import annotations
 import re
@@ -113,6 +114,65 @@ def from_text(text: str) -> list[Node]:
         pos += len(line)
     flush(pos)
     return nodes
+
+
+_TAG = re.compile(r"(?is)<(script|style|noscript)[^>]*>.*?</\1>|<!--.*?-->")
+_BLOCK = re.compile(r"(?is)<(p|div|h[1-6]|li|tr|blockquote)[^>]*>(.*?)</\1>")
+_HTML_HEADING = re.compile(r"(?i)^h([1-6])$")
+
+
+def _plain(fragment: str) -> str:
+    import html as _html
+    t = re.sub(r"(?i)<br\s*/?>", "\n", fragment)
+    t = re.sub(r"(?s)<[^>]+>", " ", t)
+    return re.sub(r"\s+", " ", _html.unescape(t)).strip()
+
+
+def from_html(markup: str) -> list[Node]:
+    """Sections and blocks read from the markup itself.
+
+    An `<h2>` is a heading because it says so; a `<p>` is a paragraph for the same reason.
+    Nothing here pattern-matches prose, which is the whole point — the flattened path has to
+    guess, and guessing is what produced 639 headings that were really body text.
+
+    A `<b>`/`<strong>`-only paragraph is treated as a heading too, because that is how these
+    filings mark sections: EDGAR contracts are old HTML with no `<h*>` tags at all.
+    """
+    markup = _TAG.sub(" ", markup)
+    nodes: list[Node] = []
+    stack: list[tuple[int, str]] = []
+
+    for m in _BLOCK.finditer(markup):
+        tag, inner = m.group(1).lower(), m.group(2)
+        text = _plain(inner)
+        if not text:
+            continue
+        start, end = m.start(), m.end()
+
+        h = _HTML_HEADING.match(tag)
+        bold_only = bool(re.fullmatch(r"(?is)\s*<(b|strong)[^>]*>.*?</\1>\s*", inner))
+        as_heading = heading_of(text) if (h or bold_only or len(text) <= MAX_HEADING_CHARS) else None
+
+        if h or (as_heading and (bold_only or tag in ("p", "div"))):
+            title = as_heading[0] if as_heading else text[:MAX_HEADING_CHARS]
+            depth = int(h.group(1)) if h else (as_heading[1] if as_heading else 0)
+            while stack and stack[-1][0] >= depth:
+                stack.pop()
+            stack.append((depth, title))
+            nodes.append(Node("section", title, start, end, level=depth,
+                              path=[t for _d, t in stack]))
+            continue
+
+        kind = "table" if tag == "tr" else "paragraph"
+        nodes.append(Node(kind, text, start, end, path=[t for _d, t in stack]))
+    return nodes
+
+
+def parse(source: str, is_html: bool | None = None) -> list[Node]:
+    """Read whichever form is available. Markup is preferred; text is the fallback."""
+    if is_html is None:
+        is_html = bool(re.search(r"(?i)<(p|div|table|h[1-6]|body|html)\b", source[:4000]))
+    return from_html(source) if is_html else from_text(source)
 
 
 def blocks(nodes: list[Node]) -> list[Node]:

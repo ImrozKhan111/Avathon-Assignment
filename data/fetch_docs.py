@@ -129,6 +129,24 @@ def _table_to_text(html_table: str) -> str:
     return "\n".join(rows)
 
 
+RAW_DIR = os.path.join(HERE, "raw_html")
+
+
+def save_raw(doc_id: str, raw: bytes) -> str:
+    """The markup is the SOURCE. What we make of it is not.
+
+    Parsing is a decision — the EDGAR header, paragraph boundaries, tables — and every one
+    of those has been revised. Keeping only the parsed output makes each revision cost a
+    re-fetch from an API that rate-limits and blocks repeat crawlers, and means the thing
+    under version control is a derived artefact while its input is gone.
+    """
+    os.makedirs(RAW_DIR, exist_ok=True)
+    path = os.path.join(RAW_DIR, f"{doc_id}.html")
+    with open(path, "wb") as f:
+        f.write(raw)
+    return path
+
+
 def html_to_text(raw: bytes) -> str:
     """Markup to text, keeping the boundaries the markup encoded.
 
@@ -221,6 +239,7 @@ def fetch_contracts(target: int = 20) -> list[dict]:
                 time.sleep(1.0)
                 if status != 200 or len(body) < 2000:
                     continue
+                save_raw(doc_id, body)
                 text = html_to_text(body)
                 if len(text.split()) < 1500:       # too short to be a real agreement
                     continue
@@ -285,6 +304,7 @@ def fetch_warning_letters(target: int = 150, delay: float = 3.0) -> list[dict]:
                 break
             if status != 200:
                 continue
+            save_raw(doc_id, body)
             text = extract_letter_body(html_to_text(body))
             if len(text.split()) < 300:
                 continue
@@ -514,6 +534,7 @@ def fetch_overlap_filings(max_firms: int = 25, want: int = 8) -> list[dict]:
             if status != 200 or len(body) < 10000:
                 print(f"    {entity:<16} fetch failed ({status})")
                 continue
+            save_raw(doc_id, body)
             paras = supply_risk_paragraphs(extract_risk_factors(html_to_text(body)))
             if not paras:
                 print(f"    {entity:<16} no supply-risk paragraphs found")

@@ -92,3 +92,47 @@ def test_an_empty_document_yields_nothing():
 
 def test_the_outline_is_the_skeleton():
     assert "RECITALS" in outline(from_text(DOC))
+
+
+# ---------------------------------------------------------------- from the markup
+HTML = """<p><b>COMMERCIAL SUPPLY AGREEMENT</b></p>
+<p><b>ARTICLE II SUPPLY</b></p>
+<p>2.1 FORECASTS</p>
+<p>Buyer shall provide a rolling forecast each month, updated quarterly.</p>
+<p><b>2.3 DELIVERY DELAYS</b></p>
+<p>Seller shall notify Buyer of any anticipated delay within five days.</p>
+<table><tr><td>Product</td><td>Price</td></tr><tr><td>Vial 10mg</td><td>$4.50</td></tr></table>"""
+
+
+def test_a_paragraph_tag_is_a_paragraph_no_guessing_required():
+    """The reason markup beats text: `<p>` states a boundary that flattening destroys, after
+    which the only way to find one is to pattern-match prose — and that is what turned 639
+    wrapped body lines into headings."""
+    from triage.doctree import from_html
+    texts = [n.text for n in from_html(HTML) if n.kind == "paragraph"]
+    assert "Buyer shall provide a rolling forecast each month, updated quarterly." in texts
+
+
+def test_bold_paragraphs_are_headings_because_edgar_has_no_h_tags():
+    """These filings are old HTML: sections are marked with <b>, not <h2>."""
+    from triage.doctree import from_html, outline
+    assert "ARTICLE II SUPPLY" in outline(from_html(HTML))
+
+
+def test_a_table_row_stays_a_row():
+    from triage.doctree import from_html
+    rows = [n.text for n in from_html(HTML) if n.kind == "table"]
+    assert "Vial 10mg $4.50" in rows
+
+
+def test_section_paths_come_from_the_markup_hierarchy():
+    from triage.doctree import blocks, from_html
+    delay = [n for n in blocks(from_html(HTML)) if "anticipated delay" in n.text][0]
+    assert "ARTICLE II SUPPLY" in delay.section_path
+    assert "2.3 DELIVERY DELAYS" in delay.section_path
+
+
+def test_parse_picks_the_right_reader():
+    from triage.doctree import parse
+    assert any(n.kind == "table" for n in parse(HTML))       # markup detected
+    assert all(n.kind != "table" for n in parse(DOC))        # plain text
