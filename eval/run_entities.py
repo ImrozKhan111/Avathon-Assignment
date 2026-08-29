@@ -71,6 +71,17 @@ def main() -> int:
               f"at MIN_CONFIDENCE={linker.MIN_CONFIDENCE}")
 
         if "--sweep" in sys.argv:
+            print("\nEXTRA_CONTEXT_WEIGHT sweep — how much an unmatched mention token counts")
+            print("when the firm's own tokens were all matched")
+            original_w = linker.EXTRA_CONTEXT_WEIGHT
+            try:
+                for w in (0.0, 0.25, 0.5, 0.65, 0.8, 1.0):
+                    linker.EXTRA_CONTEXT_WEIGHT = w
+                    h, t, _ = score_cases(con, False)
+                    print(f"  {w:>4}   {sum(h.values()):>2}/{sum(t.values())}")
+            finally:
+                linker.EXTRA_CONTEXT_WEIGHT = original_w
+
             print("\nMIN_CONFIDENCE sweep — the constant, measured rather than chosen")
             for v in (0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8):
                 h, t, _ = score_cases(con, False, min_confidence=v)

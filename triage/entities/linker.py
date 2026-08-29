@@ -77,6 +77,14 @@ MAX_CANDIDATES_SCORED = 400  # ranked by how much they share, so the cut is not 
 # it is the mention failing to identify anything.
 HEAD_UNMATCHED_PENALTY = 0.5
 
+# How much an unmatched mention token counts when the firm's own tokens were ALL matched.
+# At 1.0 (no discount) adding true information makes a match worse — "Baxter Healthcare
+# Corporation of Deerfield Illinois" fell from 1.00 to 0.25 and became a question for a
+# person. At 0.0 a one-token firm name matches anything containing it, and "Pfizer
+# Manufacturing" resolves to bare `pfizer` over `pfizer manufacturing deutschland gmbh`.
+# 0.65 is the largest discount that keeps both right; swept in eval/run_entities.py.
+EXTRA_CONTEXT_WEIGHT = 0.65
+
 
 def _tokens(s: str) -> list[str]:
     return [t for t in re.split(r"[^a-z0-9]+", (s or "").lower()) if t]
@@ -266,6 +274,30 @@ def match_score(mention_tokens: list[str], firm_tokens: list[str],
             f_left.remove(best)
             how.append(("fuzzy", t, best))
 
+    # If every one of the firm's identifying tokens matched EXACTLY, extra mention tokens
+    # are qualification rather than disagreement, and must not count against the match.
+    #
+    # `match_tokens` are the distinguishing tokens the ingest resolver derived, so covering
+    # all of them means the mention names that firm — "Baxter Healthcare Corporation of
+    # Deerfield Illinois" says everything "Baxter Healthcare" says and more. Without this,
+    # the unmatched city and state inflate the denominator and the score falls from 1.00 to
+    # 0.25, so adding true information turns a resolved match into a question for a person.
+    #
+    # It stays safe because coverage is measured on the FIRM side: "Zzzzyx Laboratories"
+    # covers half of `international laboratories` and "Acme Widgets" none of `global widget`,
+    # so neither qualifies.
+    matched_firm = {b for st, _a, b in how if st == "exact"}
+    fully_covered = bool(firm_tokens) and matched_firm >= set(firm_tokens)
+    if fully_covered:
+        # DISCOUNTED, not erased. Zeroing them made any firm whose match_tokens is a single
+        # token score a perfect 1.00 from any mention containing that token, so "Hospira Lake
+        # Forest" tied `forest laboratories` against `hospira lake forest`, and "Pfizer
+        # Manufacturing" tied bare `pfizer` against `pfizer manufacturing deutschland`.
+        # Extra tokens are weak evidence against a match, not no evidence: a mention that
+        # says more than the firm name still might mean a more specific firm.
+        m_unmatched = sum(weight(t, idf) for t in m_left)
+        total = max(total - m_unmatched * (1 - EXTRA_CONTEXT_WEIGHT), 1e-9)
+
     score = min(1.0, earned / total)
 
     # Did the token that carries the mention's identity match anything at all?
@@ -277,9 +309,13 @@ def match_score(mention_tokens: list[str], firm_tokens: list[str],
     # not of length being the wrong tiebreak. With IDF taken from full firm names, both
     # rankings pick the same head on every case in the eval, so the second one was deleted:
     # one definition of what a token is worth, used everywhere.
+    # Skipped when the firm was fully covered: its identity IS matched, so whatever heavy
+    # token is left over is a qualifier, not the name. Without this the rule picks "illinois"
+    # — an unknown word, and therefore maximum IDF — as the head of "Baxter Healthcare
+    # Corporation of Deerfield Illinois" and halves a match that is exactly right.
     matched = {a for _stage, a, _b in how}
     head = max(mention_tokens, key=lambda t: weight(t, idf))
-    if head not in matched:
+    if head not in matched and not fully_covered:
         score *= HEAD_UNMATCHED_PENALTY
         how.append(("head-unmatched", head, ""))
     return score, how
