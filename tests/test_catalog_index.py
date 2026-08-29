@@ -298,7 +298,7 @@ def test_a_date_column_states_the_STORED_format():
     """Two feeds disagree upstream — shortages publish MM/DD/YYYY, enforcement YYYYMMDD —
     and ingest normalises both, so the form a filter must match is neither source's."""
     from triage.serve.catalog_index import column_hint
-    assert column_hint("recalls.recall_initiation_date") == "stored as YYYY-MM-DD"
+    assert column_hint("recalls.recall_initiation_date").startswith("stored as YYYY-MM-DD")
 
 
 def test_an_identifier_shows_an_example_so_it_is_recognisable_as_constructed():
@@ -319,3 +319,21 @@ def test_everything_groupable_is_also_filterable():
     so the model reaches for whatever compiles: asked for voluntary recalls it filtered
     `recall_firm = 'Voluntary'`, which returns rows and means nothing."""
     assert not set(catalog.DIMENSIONS) - set(catalog.FILTERS)
+
+
+def test_a_date_column_states_its_COVERAGE_not_just_its_format():
+    """A format tells a model how to write a filter; coverage tells it what the numbers
+    mean. Both feeds are cut off mid-2026 by the snapshot, so the newest year holds about
+    eight months — and `posting_year` is a first-class dimension, so a year-on-year
+    comparison is a question the catalogue actively invites."""
+    from triage.serve.catalog_index import column_hint
+    hint = column_hint("shortages.initial_posting_date")
+    assert "covers" in hint and "2012" in hint
+
+
+def test_a_partial_final_year_is_flagged_as_such():
+    """The natural mistake is reading a partial year as a collapse in demand. Nothing else
+    in the prompt would tell a model the calendar is the cause."""
+    from triage.serve.catalog_index import column_hint
+    hint = column_hint("recalls.recall_initiation_date")
+    assert "PARTIAL" in hint and "do not compare it with earlier full years" in hint

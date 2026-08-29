@@ -15,10 +15,10 @@ import zlib
 PAGE_W, PAGE_H = 595.28, 841.89          # A4 points
 # Tighter than default, because 11pt is the brief's floor and the page budget is
 # two: the room has to come from margins and leading, never from the type size.
-MARGIN_X, MARGIN_TOP, MARGIN_BOT = 40, 42, 36
+MARGIN_X, MARGIN_TOP, MARGIN_BOT = 40, 40, 30
 # 11pt is the brief's stated minimum, not a design choice — it was 9.6pt and
 # that is a requirement violation no reviewer would have to look hard for.
-BODY, LEAD = 11.0, 12.9
+BODY, LEAD = 11.0, 12.35
 
 # Standard AFM advance widths, /1000 em, for ASCII 32..126.
 _HELV = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,

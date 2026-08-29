@@ -217,7 +217,19 @@ def column_hint(qualified: str) -> str:
     if vals and col.get("complete"):
         return "one of: " + ", ".join(q(v) for v in vals)
     if col.get("format"):
-        return f"stored as {col['format']}"
+        hint = f"stored as {col['format']}"
+        lo, hi = (col.get("range") or ["", ""])[:2] or ["", ""]
+        if lo and hi:
+            hint += f"; covers {lo} to {hi}"
+            # The snapshot cuts mid-year, so the newest year is a PARTIAL one — 2026 holds
+            # about eight months. Nothing else would tell a model that, and the natural
+            # mistake is a year-on-year comparison that reports a collapse which is really
+            # the calendar. Grouping by year is a first-class dimension here, so this is a
+            # question the catalogue actively invites.
+            if hi[5:] < "12-31":
+                hint += (f". WARNING: {hi[:4]} is PARTIAL (ends {hi}) — do not compare it "
+                         f"with earlier full years")
+        return hint
     bits = []
     if col.get("pattern"):
         bits.append(f"pattern {col['pattern']}")

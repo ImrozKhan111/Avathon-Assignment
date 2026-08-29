@@ -346,6 +346,16 @@ Stated plainly rather than left to be discovered:
   reviewed a single answer, so every quality claim here is the system marking its own
   homework against cases I wrote — and whether "Endo" resolved to the right registrant is
   not my judgement to make.
+- **The two sources are on unrelated clocks, and the snapshot has no history.** Every supply
+  agreement was filed 2001–2006; the shortage feed does not begin until 2012, six years after
+  the newest contract. So "Hospira has 195 shortages and its contract says X about
+  termination" joins a 2026 fact to a document predating the entire feed — fair evidence of
+  what these agreements typically say, wrong if read as the terms governing that shortage.
+  Both feeds are also cut mid-2026, so the newest year holds about eight months against full
+  prior ones. Both are now warned about deterministically, after synthesis, because the SQL
+  agent is told and the synthesiser never sees the catalogue. What CANNOT be fixed here is
+  that the schema is a single overwritten snapshot with no as-of dimension: you cannot ask
+  what the shortage list looked like in March, and no caveat makes that answerable.
 - **The catalogue is unversioned.** `catalog/catalog.yaml` is editable without touching code,
   which is the point — but it carries no version and has no migration path. Renaming a metric
   silently invalidates every stored plan and eval case naming it, and nothing detects the

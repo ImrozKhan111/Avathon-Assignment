@@ -149,6 +149,79 @@ def substitute(text: str, tables: dict[str, list[dict]],
     return out.strip("\n"), report
 
 
+def temporal_caveat(con, tables: dict, citations: list[dict]) -> str:
+    """A warning the answer must carry when its two halves come from different decades.
+
+    THE DEFECT THIS FIXES. The two sources are on unrelated clocks. Every supply agreement in
+    this corpus was filed between 2001 and 2006; the shortage feed does not begin until 2012.
+    So "Hospira has 195 shortages, and its contract says X about termination" joins a 2026
+    fact to a document that predates the entire feed — fluent, sourced, and quietly
+    misleading if read as the contract governing that shortage. It is a fair answer about
+    what obligations look like in this genre and a wrong one about this event.
+
+    Deterministic, and computed from the DOCUMENTS ACTUALLY CITED rather than from the
+    corpus as a whole, so it says something specific or nothing. Left to the model this would
+    be advice it sometimes remembers to give; the whole point of substituting figures from
+    state is that the parts which must be true are not the model's to forget.
+    """
+    if not tables or not citations:
+        return ""                       # single-source answers have no clocks to reconcile
+    doc_ids = sorted({c.get("doc_id") for c in citations if c.get("doc_id")})
+    if not doc_ids:
+        return ""
+    q = ",".join("?" * len(doc_ids))
+    row = con.execute(f"SELECT MIN(file_date), MAX(file_date) FROM documents "
+                      f"WHERE doc_id IN ({q}) AND file_date IS NOT NULL", doc_ids).fetchone()
+    if not row or not row[0]:
+        return ""
+    doc_lo, doc_hi = row[0], row[1]
+
+    starts = [r[0] for r in (
+        con.execute("SELECT MIN(initial_posting_date) FROM shortages").fetchone(),
+        con.execute("SELECT MIN(recall_initiation_date) FROM recalls").fetchone()) if r and r[0]]
+    if not starts:
+        return ""
+    feed_start = min(starts)
+    if doc_hi >= feed_start:
+        return ""                       # the clocks overlap; nothing to warn about
+
+    return (f"\n\nNote on dates: the figures above come from FDA records beginning "
+            f"{feed_start[:4]}, while the document text is from {doc_lo[:4]}"
+            f"{'' if doc_lo[:4] == doc_hi[:4] else f'–{doc_hi[:4]}'} — entirely before that "
+            f"period. Read the passages as evidence of what these agreements typically say, "
+            f"not as the terms governing the events counted here.")
+
+
+def partial_year_caveat(con, tables: dict) -> str:
+    """A warning for a table that ranks a PARTIAL year against full ones.
+
+    Both feeds stop where the snapshot was taken, so the newest year holds about eight
+    months. `posting_year` and `recall_year` are first-class dimensions, which makes
+    "2025 versus 2026" a question the catalogue actively invites — and the honest-looking
+    answer, "there were more recalls in 2025 than 2026", is an artefact of the calendar.
+
+    The SQL agent is told this in its column hints, and it still does not reach the reader:
+    the synthesiser never sees the catalogue, only the rows. So the note is appended here,
+    where the numbers are, rather than hoped for from a model that was told upstream.
+    """
+    partial = {}
+    for table, col in (("shortages", "initial_posting_date"), ("recalls", "recall_initiation_date")):
+        row = con.execute(f"SELECT MAX({col}) FROM {table}").fetchone()
+        if row and row[0] and row[0][5:] < "12-31":
+            partial[row[0][:4]] = row[0]
+
+    hit = None
+    for rows in tables.values():
+        for r in rows or []:
+            for key, value in r.items():
+                if "year" in key.lower() and str(value) in partial:
+                    hit = str(value)
+    if not hit:
+        return ""
+    return (f"\n\nNote on {hit}: the data ends {partial[hit]}, so {hit} is a partial year "
+            f"and is not comparable with the full years beside it.")
+
+
 class Synthesizer:
     """`llm` must expose `json(system, user, schema) -> dict`."""
 
@@ -157,7 +230,7 @@ class Synthesizer:
         self.effort = effort
 
     def run(self, question: str, tables: dict[str, list[dict]], citations: list[dict],
-            failures: dict | None = None) -> dict:
+            failures: dict | None = None, con=None) -> dict:
         user = build_user_prompt(question, tables, citations, failures)
         try:
             raw = self.llm.json(SYSTEM, user, SCHEMA, effort=self.effort)
@@ -179,4 +252,13 @@ class Synthesizer:
         for nid in missing:
             text += f"\n\n{render_table(tables[nid])}"
         report["appended_unreferenced"] = missing
+
+        # Appended after substitution, so it cannot be reworded, dropped or contradicted by
+        # the model that wrote the prose above it.
+        if con is not None:
+            for name, note in (("temporal_caveat", temporal_caveat(con, tables, citations)),
+                               ("partial_year_caveat", partial_year_caveat(con, tables))):
+                if note:
+                    text += note
+                    report[name] = True
         return {"answer": text, "trace": {**report, "raw": parsed.model_dump()}}
