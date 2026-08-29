@@ -92,16 +92,6 @@ METRICS: dict[str, dict] = {
     "current_shortage_count": {"grain": "shortages",
                        "sql": "SUM(CASE WHEN shortages.status = 'Current' THEN 1 ELSE 0 END)",
                        "desc": "shortage records still open (status = Current)"},
-    "resolved_shortage_count": {"grain": "shortages",
-                       "sql": "SUM(CASE WHEN shortages.status = 'Resolved' THEN 1 ELSE 0 END)",
-                       "desc": "shortage records FDA has marked resolved"},
-    "discontinued_count": {"grain": "shortages",
-                       "sql": "SUM(CASE WHEN shortages.status LIKE '%iscontinu%' THEN 1 ELSE 0 END)",
-                       "desc": "shortage records where the product is being discontinued"},
-    "distinct_drug_count": {"grain": "shortages", "sql": "COUNT(DISTINCT shortages.norm_drug)",
-                       "desc": "distinct molecules in shortage (dose form ignored)"},
-    "distinct_firm_count": {"grain": "shortages", "sql": "COUNT(DISTINCT shortages.firm_id)",
-                       "desc": "distinct firms reporting a shortage"},
     "avg_shortage_days": {"grain": "shortages",
                        "sql": "AVG(julianday(shortages.update_date) - "
                               "julianday(shortages.initial_posting_date))",
@@ -115,46 +105,87 @@ METRICS: dict[str, dict] = {
     "class_i_recall_count": {"grain": "recalls",
                        "sql": "SUM(CASE WHEN recalls.classification = 'Class I' THEN 1 ELSE 0 END)",
                        "desc": "Class I recalls — reasonable probability of serious harm"},
-    "ongoing_recall_count": {"grain": "recalls",
-                       "sql": "SUM(CASE WHEN recalls.status = 'Ongoing' THEN 1 ELSE 0 END)",
-                       "desc": "recalls not yet terminated"},
     "avg_recall_days_open": {"grain": "recalls",
                        "sql": "AVG(julianday(recalls.termination_date) - "
                               "julianday(recalls.recall_initiation_date))",
                        "desc": "average days from recall initiation to termination"},
-    "distinct_recall_firm_count": {"grain": "recalls",
-                       "sql": "COUNT(DISTINCT recalls.firm_id)",
-                       "desc": "distinct firms with a recall"},
-    # --- products / firms / documents ---
-    "product_count": {"grain": "products", "sql": "COUNT(*)",
-                       "desc": "number of marketed product listings (NDC level)"},
-    "firm_count": {"grain": "firms", "sql": "COUNT(*)",
-                       "desc": "number of distinct resolved firms"},
-    "alias_count": {"grain": "firms", "sql": "SUM(firms.n_aliases)",
-                       "desc": "total distinct name surface forms collapsed into firms"},
-    "document_count": {"grain": "documents", "sql": "COUNT(*)",
-                       "desc": "number of source documents"},
-    "document_words": {"grain": "documents", "sql": "SUM(documents.n_words)",
-                       "desc": "total words across source documents"},
-    "chunk_count": {"grain": "chunks", "sql": "COUNT(*)",
-                       "desc": "number of retrievable text chunks"},
-    # --- child counts measured AT THE FIRM grain -------------------------------------------
-    # Every metric above ranges over its own table, which cannot express "every firm, with
-    # its recall count, including the firms that have none" — starting FROM recalls can only
-    # ever produce firms that have one. These start FROM firms and reach out, so a firm with
-    # no recalls is still a row. That is a 1:many step, which is exactly what the fan-out
-    # check refuses in general; it is safe HERE because the measure counts a recalls column
-    # rather than rows, so the duplication the join creates is the thing being counted, and
-    # a firm with no match contributes a NULL that COUNT skips -- 0, not 1.
-    "firm_recall_count": {"grain": "firms", "sql": "COUNT(recalls.recall_number)",
-                       "extra_joins": [{"table": "recalls", "to_many": True,
-                                        "on": ["recalls.firm_id = firms.firm_id"]}],
-                       "desc": "recalls per firm INCLUDING firms with none (0); use only when the question asks for every/all firms or for firms with no recalls"},
-    "firm_shortage_count": {"grain": "firms", "sql": "COUNT(shortages.shortage_id)",
-                       "extra_joins": [{"table": "shortages", "to_many": True,
-                                        "on": ["shortages.firm_id = firms.firm_id"]}],
-                       "desc": "shortages per firm INCLUDING firms with none (0); use only when the question asks for every/all firms or for firms with no shortages"},
 }
+
+
+# ---- column roles: what a column may be AGGREGATED into -----------------------------------
+# The declared metrics above are the ones a person would name in a meeting. Everything else a
+# question might count is composed at runtime from a column and an aggregate, which is the
+# only thing that scales: 21 hand-declared metrics was already most of them spelled twice, and
+# a warehouse of 100 tables cannot pre-name a measure per column.
+#
+# What the closed metric list bought was that the catalogue VOUCHED for every measure. A raw
+# {agg, column} pair loses that -- SUM(firms.firm_id) is valid SQL and means nothing -- so the
+# role restores it. The pair is checked against the matrix below, and an unsound combination
+# is a validation error with the same standing as a hallucinated metric name.
+#
+#   key         an identifier. Countable, never summable.
+#   categorical a bounded label. Count and count-distinct only.
+#   additive    a real quantity. The only role SUM is defined for.
+#   flag        0/1. SUM counts the ones, AVG is the rate — both meaningful.
+#   date        orderable, not summable.
+#   text        free prose. Countable only; DISTINCT over it is a cost with no meaning.
+ROLES: dict[str, str] = {}
+_KEYS = {"firm_id", "shortage_id", "recall_number", "product_ndc", "doc_id", "chunk_id",
+         "cik", "labeler_code", "package_ndc"}
+_FREE_TEXT = {"reason_for_recall", "product_description", "text", "title", "source_url",
+              "distribution_pattern", "presentation", "product_quantity"}
+_FLAGS = {"is_registrant"}
+for _t, _cols in TABLES.items():
+    for _c, _ty in _cols.items():
+        if _c in _KEYS:
+            _role = "key"
+        elif _c in _FLAGS:
+            _role = "flag"
+        elif _c in _FREE_TEXT:
+            _role = "text"
+        elif _ty == "date":
+            _role = "date"
+        elif _ty == "int":
+            _role = "additive"
+        else:
+            _role = "categorical"
+        ROLES[f"{_t}.{_c}"] = _role
+
+# `ord` is a position within a document, not a quantity — summing it is meaningless.
+ROLES["chunks.ord"] = "ordinal"
+
+# Which aggregate each role admits. Absence is a refusal, not a default.
+AGG_ROLES: dict[str, set[str]] = {
+    "count":          {"key", "categorical", "additive", "flag", "date", "text", "ordinal"},
+    "count_distinct": {"key", "categorical", "additive", "flag", "date", "ordinal"},
+    "sum":            {"additive", "flag"},
+    "avg":            {"additive", "flag"},
+    "min":            {"additive", "flag", "date", "ordinal"},
+    "max":            {"additive", "flag", "date", "ordinal"},
+}
+AGGS = tuple(sorted(AGG_ROLES))
+
+
+def measure_columns() -> list[str]:
+    """Qualified `table.column` names a measure may aggregate. Qualified because `firm_id`
+    exists in four tables and a bare name cannot say which."""
+    return sorted(ROLES)
+
+
+def role(table_col: str) -> str | None:
+    return ROLES.get(table_col)
+
+
+def agg_allowed(agg: str, table_col: str) -> bool:
+    return role(table_col) in AGG_ROLES.get(agg, set())
+
+
+def measure_alias(agg: str, table_col: str | None) -> str:
+    """The SELECT alias, derived so the same measure always renders the same name (golden
+    tests) and so ORDER BY can refer to it."""
+    if not table_col:
+        return "row_count"
+    return f"{agg}_{table_col.split('.', 1)[1]}"
 
 
 # Tables a metric's SQL actually reads, and whether it counts ROWS rather than a column.

@@ -49,37 +49,56 @@ def _adjacency() -> dict[str, list[tuple[str, dict]]]:
 
 
 def _grain(plan) -> str:
+    """The table the aggregates range over.
+
+    Usually derivable: a declared metric names its grain, and a composed measure's column
+    belongs to exactly one table. It is stated explicitly only for the case derivation cannot
+    reach — counting a CHILD from a PARENT grain, the shape behind "every firm and its recall
+    count, including the firms with none". Starting FROM recalls can only ever produce firms
+    that have one, so the grain has to be sayable.
+    """
+    explicit = getattr(plan, "grain", "") or ""
     grains = {catalog.METRICS[m]["grain"] for m in plan.metric_strs()}
+    grains |= {m.table for m in getattr(plan, "measures", []) if m.table}
+
+    if explicit:
+        return explicit
     if len(grains) > 1:
         raise SemanticError(
             f"metrics span multiple grains {sorted(grains)} — cannot combine safely in one query; "
             "split into separate steps", grains=sorted(grains))
+    if not grains:
+        # COUNT(*) on its own names no table, so nothing says rows of WHAT.
+        raise SemanticError(
+            "this plan counts rows but does not say rows of WHAT; set `grain` to the table",
+            grains=sorted(catalog.TABLES))
     return next(iter(grains))
 
 
 def _distinct_alternative(grain: str, many_tables: list[str]) -> list[str]:
-    """A metric that answers the same question WITHOUT fanning out, if the catalogue has one.
+    """A composed measure that answers the same question WITHOUT double-counting.
 
-    Fan-out happens when a plan counts a parent while grouping by a child column: `firm_count`
-    (grain firms) by `status` (shortages) counts Hospira once per shortage. But the question
-    behind that plan is usually answerable — from the CHILD grain, counting the parent key
-    distinctly. `COUNT(DISTINCT shortages.firm_id)` is immune to the multiplication, because
-    the duplicate rows carry a duplicate key.
+    Fan-out happens when a plan counts a parent while grouping by a child column: counting
+    firms by shortage `status` counts Hospira once per shortage. Two measures fix it, and the
+    question decides which, so both are offered — count-distinct of the parent key from the
+    child grain ("how many firms have one"), or count of a child key from the parent grain
+    ("how many each firm has").
 
-    So this looks for exactly that shape and names it. Refusing when a correct plan exists in
-    the catalogue is a worse failure than the double-count: the user is told "no", the model
-    has no way to recover, and the data was there all along.
+    Refusing while a correct plan exists is a worse failure than the double-count: the user is
+    told no, the model cannot recover, and the data was there all along.
     """
     alts = []
     for t in many_tables:
         for fk in catalog.FKS:
             if fk["child"] != t or fk["parent"] != grain:
                 continue
-            want = f"COUNT(DISTINCT {t}.{fk['on'][0]})".lower()
-            for name, spec in catalog.METRICS.items():
-                if spec["grain"] == t and spec["sql"].lower().replace(" ", "") == want.replace(" ", ""):
-                    alts.append(name)
-    return sorted(set(alts))
+            child_fk = f"{t}.{fk['on'][0]}"
+            alts.append(f'{{"agg":"count","column":"{child_fk}","distinct":true}} with grain {t}')
+            key = next((c for c, r in catalog.ROLES.items()
+                        if c.startswith(f"{t}.") and r == "key" and c != child_fk), None)
+            if key:
+                alts.append(f'{{"agg":"count","column":"{key}"}} with grain {grain}')
+    return alts
 
 
 def _survives_fanout(plan, many_tables: list[str]) -> bool:
@@ -107,6 +126,12 @@ def _survives_fanout(plan, many_tables: list[str]) -> bool:
         tables = catalog.metric_tables(m)
         if not tables or not tables <= many:
             return False
+    for ms in getattr(plan, "measures", []):
+        # COUNT(*) over a fanned shape counts PAIRS, exactly as for a declared metric. A
+        # column aggregate is safe when the column lives on the fanned-out side, because
+        # there the duplicated rows ARE the rows being measured.
+        if not ms.table or ms.table not in many:
+            return False
     return True
 
 
@@ -127,6 +152,12 @@ def build_join_plan(plan) -> dict:
             forced_tables.add(ej["table"])
 
     required = {grain} | forced_tables
+    # A composed measure names its own table, and that table has to be reached like any other.
+    # Declared metrics never needed this — their grain WAS the table — so the requirement set
+    # was built from dimensions and filters alone.
+    for ms in getattr(plan, "measures", []):
+        if ms.table:
+            required.add(ms.table)
     for d in plan.dimensions:
         required.add(_table_of(catalog.DIMENSIONS[d]))
     for f in plan.filters:
@@ -188,8 +219,7 @@ def build_join_plan(plan) -> dict:
         # plan sits one name away is its own failure. Naming it makes the repair loop useful:
         # a rejected plan goes back with the fix attached, not just the diagnosis.
         alts = _distinct_alternative(grain, many_tables)
-        hint = (f"; use {' or '.join(alts)} instead, which counts distinct {grain} "
-                f"from the {many_tables[0]} grain and is immune to the fan-out") if alts else ""
+        hint = ("; use a composed measure instead — " + " or ".join(alts)) if alts else ""
         raise FanoutError(
             f"aggregating {grain} across a 1:many join would double-count: "
             f"{', '.join(fanout)}{hint}",

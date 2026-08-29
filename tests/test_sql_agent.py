@@ -35,14 +35,14 @@ def test_set_operators_keep_the_list():
 def test_empty_order_by_becomes_none_not_the_empty_string():
     """`QueryPlan.order_by` validates against the catalogue, so "" would be rejected as an
     unknown column. The sampler cannot emit null, hence the sentinel."""
-    assert WireQueryPlan.model_validate(wire_plan(["firm_count"])).to_query_plan().order_by is None
+    assert WireQueryPlan.model_validate(wire_plan(["recall_count"])).to_query_plan().order_by is None
 
 
 def test_limit_is_clamped_to_the_query_plan_bounds():
     assert WireQueryPlan.model_validate(
-        wire_plan(["firm_count"], limit=99999)).to_query_plan().limit == 1000
+        wire_plan(["recall_count"], limit=99999)).to_query_plan().limit == 1000
     assert WireQueryPlan.model_validate(
-        wire_plan(["firm_count"], limit=0)).to_query_plan().limit == 1
+        wire_plan(["recall_count"], limit=0)).to_query_plan().limit == 1
 
 
 def test_a_hallucinated_metric_cannot_be_constructed():

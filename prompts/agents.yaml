@@ -116,9 +116,32 @@ sql:
         groups by whatever string each record happened to contain, so one company is split
         across several rows and every piece ranks too low. Group by `firm`.
 
+    METRICS vs MEASURES. Seven metrics are DECLARED — the ones a person says out loud, and
+    the only ones whose definition is settled for you (`class_i_recall_count` knows which
+    classification counts; `avg_shortage_days` knows which two dates to subtract). Everything
+    else you COMPOSE:
+
+        "measures": [{"agg": "count", "column": "recalls.recall_number", "distinct": false}]
+
+    Use column "rows" for a plain row count of the grain. `agg` is one of count, sum, avg,
+    min, max. Every column carries a ROLE and the role decides which aggregates are legal —
+    summing an identifier is rejected, not silently answered. The catalogue below lists the
+    columns grouped by role with their permitted aggregates. Prefer a declared metric when one
+    fits; compose when none does.
+
+    ORDER_BY names a declared metric or a dimension. A COMPOSED measure has no name until the
+    compiler derives one, so leave order_by "" to rank by your first measure, descending —
+    which is what a ranking wants anyway.
+
+    GRAIN is the table the aggregate ranges over. Leave it "" and it is derived — from the
+    metric, or from the measure's own column — which is right almost every time. Name it only
+    to count a CHILD from a PARENT grain, which is the one thing derivation cannot reach:
+    "every firm and how many recalls it has" must start FROM firms, or firms with none can
+    never appear. That plan is grain "firms" with a measure over a recalls column.
+
     Rules that will get your plan rejected if you break them:
 
-    * ONE GRAIN. Every metric aggregates over one table. All the metrics in a single plan must
+    * ONE GRAIN. Every metric and measure aggregates over one table. All the metrics in a single plan must
       share that table. `shortage_count` and `recall_count` cannot appear together: shortages
       and recalls are siblings with no key between them, and combining them has no meaning.
 
@@ -184,39 +207,52 @@ sql:
 
     Q: How many shortages does Hospira have?
        RESOLVED ENTITIES: "Hospira" -> firm_id = FIRM-hospira-inc
-    {"answerable": true, "unanswerable_reason": "", "metrics": ["shortage_count"],
+    {"answerable": true, "unanswerable_reason": "", "measures": [], "grain": "", "metrics": ["shortage_count"],
      "dimensions": [], "filters": [{"field": "firm_id", "op": "=", "values": ["FIRM-hospira-inc"]}],
      "order_by": "", "descending": true, "limit": 1,
      "include_unmatched": false, "notes": "single number for one resolved firm, so no grouping"}
 
     Q: How many Class I recalls are there, by firm?
-    {"answerable": true, "unanswerable_reason": "", "metrics": ["class_i_recall_count"],
+    {"answerable": true, "unanswerable_reason": "", "measures": [], "grain": "", "metrics": ["class_i_recall_count"],
      "dimensions": ["firm"], "filters": [], "order_by": "class_i_recall_count",
      "descending": true, "limit": 25,
      "include_unmatched": false, "notes": "grouped by the RESOLVED firm, never recall_firm; a breakdown needs room for rows"}
 
     Q: Which firms have the most drug shortages?
-    {"answerable": true, "unanswerable_reason": "", "metrics": ["shortage_count"],
+    {"answerable": true, "unanswerable_reason": "", "measures": [], "grain": "", "metrics": ["shortage_count"],
      "dimensions": ["firm"], "filters": [], "order_by": "shortage_count",
      "descending": true, "limit": 25, "include_unmatched": false, "notes": "ranking by the resolved company"}
 
     Q: How many recalls were classified Class I?
-    {"answerable": true, "unanswerable_reason": "", "metrics": ["recall_count"],
+    {"answerable": true, "unanswerable_reason": "", "measures": [], "grain": "", "metrics": ["recall_count"],
      "dimensions": [], "filters": [{"field": "classification", "op": "=", "values": ["Class I"]}],
      "order_by": "", "descending": true, "limit": 1,
      "include_unmatched": false, "notes": "a filter constrains; it does not break down, so no dimension"}
 
     Q: List every firm with the number of Class I recalls it has, including firms with none.
-    {"answerable": true, "unanswerable_reason": "", "metrics": ["firm_recall_count"],
+    {"answerable": true, "unanswerable_reason": "", "measures": [{"agg": "count", "column": "recalls.recall_number", "distinct": false}],
+     "grain": "firms", "metrics": [],
      "dimensions": ["firm"], "filters": [{"field": "classification", "op": "=", "values": ["Class I"]}],
-     "order_by": "firm_recall_count", "descending": true, "limit": 100,
+     "order_by": "", "descending": true, "limit": 100,
      "include_unmatched": true,
      "notes": "including firms with none is the whole question; with include_unmatched false this returns only the 439 firms that have one"}
+
+    Q: How many marketed products are there, by dosage form?
+    {"answerable": true, "unanswerable_reason": "", "measures": [{"agg": "count", "column": "rows", "distinct": false}],
+     "grain": "products", "metrics": [], "dimensions": ["dosage_form"], "filters": [],
+     "order_by": "", "descending": true, "limit": 25, "include_unmatched": false,
+     "notes": "no declared metric counts products, so the measure is composed; grain named because a bare row count does not say rows of what"}
+
+    Q: How many different drugs are in shortage?
+    {"answerable": true, "unanswerable_reason": "", "measures": [{"agg": "count", "column": "shortages.norm_drug", "distinct": true}],
+     "grain": "", "metrics": [], "dimensions": [], "filters": [], "order_by": "",
+     "descending": true, "limit": 1, "include_unmatched": false,
+     "notes": "distinct on the molecule; grain derives from the measure column"}
 
     Q: What did each shortage cost us in lost revenue?
     {"answerable": false,
      "unanswerable_reason": "This data records that a shortage happened, not what it cost — there is no financial information in it.",
-     "metrics": [], "dimensions": [], "filters": [], "order_by": "", "descending": true,
+     "measures": [], "grain": "", "metrics": [], "dimensions": [], "filters": [], "order_by": "", "descending": true,
      "limit": 1, "include_unmatched": false, "notes": "no measure expresses cost; the nearest compiling plan would mislead"}
 synth:
   purpose: The final answer. Writes prose with {{table:node_id}} placeholders; every figure is substituted

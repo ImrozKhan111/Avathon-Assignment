@@ -62,7 +62,13 @@ def describe_executors(doc_types: list[str] | None = None) -> str:
     What stays hand-written is the part that is not derivable: what each executor
     fundamentally CANNOT do. That is a statement about its nature, not its contents.
     """
-    grains = sorted({m["grain"] for m in catalog.METRICS.values()})
+    # Every table, not just the ones a declared metric happens to name. Subjects used to be
+    # derived from metric grains, which was true only while a metric existed per table;
+    # trimming the declared list to the seven a person would actually say made `firms`,
+    # `products`, `documents` and `chunks` invisible to the planner, so it would have stopped
+    # routing "how many documents are there" to SQL at all. A runtime measure can aggregate
+    # any table, so the set of things SQL can answer about IS the set of tables.
+    grains = sorted(catalog.TABLES)
     subjects = "\n".join(f"            - {g}: {catalog.TABLE_DESC.get(g, '')}" for g in grains)
 
     # What KINDS of measure exist, read off the SQL each one compiles to — not their names.
@@ -71,9 +77,11 @@ def describe_executors(doc_types: list[str] | None = None) -> str:
     # grow with the number of TABLES, measure names with the number of metrics, and at 300
     # metrics the second is a wall of text telling the planner things it must not use.
     sql_text = " ".join(m["sql"].upper() for m in catalog.METRICS.values())
+    sql_text += " " + " ".join(a.upper() + "(" for a in catalog.AGGS)   # runtime aggregates
     kinds = [label for token, label in
-             (("COUNT(DISTINCT", "distinct counts"), ("COUNT(", "counts"),
-              ("SUM(", "totals"), ("AVG(CASE", "rates"), ("AVG(", "averages"))
+             (("COUNT_DISTINCT(", "distinct counts"), ("COUNT(", "counts"),
+              ("SUM(", "totals"), ("AVG(CASE", "rates"), ("AVG(", "averages"),
+              ("MIN(", "minimums and maximums"))
              if token in sql_text]
     kinds = list(dict.fromkeys(kinds))          # dedupe, order preserved
     corpora = ", ".join(doc_types or ["supply_agreement", "risk_factors"])

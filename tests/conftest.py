@@ -158,9 +158,9 @@ def dag_response(nodes, notes="") -> dict:
             "notes": notes}
 
 
-def wire_plan(metrics, dimensions=(), filters=(), order_by="", descending=True,
+def wire_plan(metrics=(), dimensions=(), filters=(), order_by="", descending=True,
               limit=100, notes="", answerable=True, unanswerable_reason="",
-              include_unmatched=False) -> dict:
+              include_unmatched=False, measures=(), grain="") -> dict:
     """A schema-shaped WireQueryPlan response. `filters` is (field, op, [values]).
 
     Every wire field is required — no pydantic defaults — because the sampler is constrained
@@ -170,5 +170,7 @@ def wire_plan(metrics, dimensions=(), filters=(), order_by="", descending=True,
     return {"answerable": answerable, "unanswerable_reason": unanswerable_reason,
             "metrics": list(metrics), "dimensions": list(dimensions),
             "filters": [{"field": f, "op": o, "values": list(v)} for f, o, v in filters],
+            "measures": [{"agg": a, "column": c, "distinct": d} for a, c, d in measures],
+            "grain": grain,
             "order_by": order_by, "descending": descending, "limit": limit,
             "include_unmatched": include_unmatched, "notes": notes}

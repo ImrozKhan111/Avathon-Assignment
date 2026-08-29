@@ -40,8 +40,12 @@ def test_every_catalogue_entry_is_addressable():
 
 def test_entries_are_derived_so_a_new_metric_is_retrievable_immediately():
     """The property the stuffed prompt had, kept: add a metric to `catalog.py` and it is
-    reachable from natural language with no index to rebuild by hand."""
-    assert len(build_entries()) == len(catalog.METRICS) + len(catalog.DIMENSIONS) + len(catalog.FILTERS)
+    reachable from natural language with no index to rebuild by hand. Measurable COLUMNS are
+    entries for the same reason and one more — with measures composed at runtime a table can
+    have no declared metric at all, and grain selection reads the grain off the best-ranked
+    entry that has one."""
+    assert len(build_entries()) == (len(catalog.METRICS) + len(catalog.measure_columns())
+                                    + len(catalog.DIMENSIONS) + len(catalog.FILTERS))
 
 
 def test_a_dimension_that_is_a_sql_expression_still_finds_its_table():

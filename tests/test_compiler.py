@@ -72,28 +72,30 @@ def test_unknown_filter_field_reports_near_misses():
     dict(metrics=["current_shortage_count"], dimensions=["drug"]),
     dict(metrics=["recall_count", "class_i_recall_count"], dimensions=["classification"]),
     dict(metrics=["shortage_count"], dimensions=["posting_year"]),
-    dict(metrics=["document_count"], dimensions=["doc_type"]),
-    dict(metrics=["chunk_count"]),
+    dict(measures=[{"agg": "count"}], grain="documents", dimensions=["doc_type"]),
+    dict(measures=[{"agg": "count"}], grain="chunks"),
 ])
 def test_every_plan_compiles_and_executes(kw, con):
     """Compiling is not enough — the SQL must actually run against the real schema."""
-    sql, params, _ = compiler.compile(QueryPlan(**kw))
+    plan = QueryPlan(**kw)
+    sql, params, _ = compiler.compile(plan)
     db.explain(sql, params, con)
     rows = db.run(sql, params, con)
     assert isinstance(rows, list)
-    for m in kw["metrics"]:
-        assert not rows or m in rows[0]
+    # every metric AND every composed measure must come back under its own alias
+    for name in plan.metric_strs() + [a for _s, a in plan.measure_sql()]:
+        assert not rows or name in rows[0]
 
 
 def test_joins_are_left_so_a_null_fk_does_not_delete_rows():
     """The join type is derived, not chosen. Fan-out has already refused every 1:many step,
     so each surviving join is many->one from the grain and LEFT keeps exactly the grain rows.
-    INNER differed in one case — a NULL FK — and was silently wrong there: `document_count`
+    INNER differed in one case — a NULL FK — and was silently wrong there: a document row count
     by firm returned 6 of 20 documents, because 14 warning letters have no registrant. A
     smaller number was the only symptom."""
     con = db.connect()
-    plain = QueryPlan(metrics=["document_count"], dimensions=["doc_type"], limit=50)
-    by_firm = QueryPlan(metrics=["document_count"], dimensions=["doc_type", "firm"], limit=50)
+    plain = QueryPlan(measures=[{"agg": "count"}], grain="documents", dimensions=["doc_type"], limit=50)
+    by_firm = QueryPlan(measures=[{"agg": "count"}], grain="documents", dimensions=["doc_type", "firm"], limit=50)
 
     def total(plan):
         sql, params, _ = compiler.compile(plan)
@@ -106,7 +108,7 @@ def test_a_filter_on_a_joined_table_still_excludes_null_rows():
     """LEFT JOIN does not loosen filters — `WHERE firms.name = ?` rejects NULL regardless,
     so asking for one firm still excludes the unattributed documents."""
     con = db.connect()
-    plan = QueryPlan(metrics=["document_count"], dimensions=["doc_type"],
+    plan = QueryPlan(measures=[{"agg": "count"}], grain="documents", dimensions=["doc_type"],
                      filters=[{"field": "firm", "op": "like", "value": "Pfizer%"}], limit=50)
     sql, params, _ = compiler.compile(plan)
     assert "LEFT JOIN" in sql
@@ -124,7 +126,7 @@ def test_include_unmatched_moves_a_joined_filter_into_the_on_clause():
     ("which firms HAVE one"); in ON it keeps them at zero ("every firm and its count"). One
     keyword, 1,001 rows of difference, and nothing in the plan distinguishes them otherwise —
     which is why it is a field rather than an inference."""
-    base = dict(metrics=["firm_recall_count"], dimensions=["firm"],
+    base = dict(measures=[{"agg": "count", "column": "recalls.recall_number"}], grain="firms", dimensions=["firm"],
                 filters=[{"field": "classification", "op": "=", "value": "Class I"}], limit=1000)
     kept, _, _ = compiler.compile(QueryPlan(**base, include_unmatched=True))
     dropped, _, _ = compiler.compile(QueryPlan(**base, include_unmatched=False))
@@ -135,7 +137,7 @@ def test_include_unmatched_moves_a_joined_filter_into_the_on_clause():
 
 def test_include_unmatched_actually_returns_the_zero_rows():
     con = db.connect()
-    base = dict(metrics=["firm_recall_count"], dimensions=["firm"],
+    base = dict(measures=[{"agg": "count", "column": "recalls.recall_number"}], grain="firms", dimensions=["firm"],
                 filters=[{"field": "classification", "op": "=", "value": "Class I"}], limit=1000)
 
     def rows(flag):
@@ -153,7 +155,7 @@ def test_the_fanned_out_count_is_arithmetically_exact():
     """The whole risk of allowing 1:many is a number that is quietly too big. Sum it."""
     con = db.connect()
     sql, params, _ = compiler.compile(
-        QueryPlan(metrics=["firm_recall_count"], dimensions=["firm"],
+        QueryPlan(measures=[{"agg": "count", "column": "recalls.recall_number"}], grain="firms", dimensions=["firm"],
                   include_unmatched=True, limit=1000))
     got = sum(r[-1] for r in con.execute(_unlimited(sql), params))
     truth = con.execute("SELECT COUNT(*) FROM recalls WHERE firm_id IS NOT NULL").fetchone()[0]
@@ -166,7 +168,7 @@ def test_on_clause_parameters_bind_before_where_parameters():
     still valid SQL, still a plausible answer."""
     con = db.connect()
     plan = QueryPlan(
-        metrics=["firm_recall_count"], dimensions=["firm"],
+        measures=[{"agg": "count", "column": "recalls.recall_number"}], grain="firms", dimensions=["firm"],
         filters=[{"field": "classification", "op": "=", "value": "Class I"},
                  {"field": "is_registrant", "op": "=", "value": 1}],
         include_unmatched=True, limit=1000)
@@ -175,3 +177,14 @@ def test_on_clause_parameters_bind_before_where_parameters():
     rows = con.execute(_unlimited(sql), params).fetchall()
     registrants = con.execute("SELECT COUNT(*) FROM firms WHERE is_registrant = 1").fetchone()[0]
     assert len(rows) == registrants
+
+
+def test_a_composed_measure_orders_by_itself_without_being_named():
+    """`order_by` is a closed enum of metric and dimension names, and a composed measure has
+    no name until the compiler derives one — putting ~400 possible aliases in the schema to
+    fix that would cost more than it buys. So an empty order_by ranks by the first measure,
+    which is what a ranking asks for anyway."""
+    sql, _params, _ = compiler.compile(QueryPlan(
+        measures=[{"agg": "count", "column": "recalls.recall_number"}], grain="firms",
+        dimensions=["firm"], order_by=None, limit=5))
+    assert "ORDER BY count_recall_number DESC" in sql

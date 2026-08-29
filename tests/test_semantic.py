@@ -31,10 +31,10 @@ def test_unreachable_table_is_a_different_failure():
 
 
 def test_fanout_is_refused_not_double_counted():
-    """firm_count aggregates over `firms`; reaching a shortages column steps into the MANY
-    side, so each firm is counted once per shortage. The query would run and return a
-    plausible, wrong number."""
-    plan = QueryPlan(metrics=["firm_count"], dimensions=["status"])
+    """Counting firm ROWS while grouping by a shortages column steps into the MANY side, so
+    each firm is counted once per shortage. The query would run and return a plausible, wrong
+    number."""
+    plan = QueryPlan(measures=[{"agg": "count"}], grain="firms", dimensions=["status"])
     with pytest.raises(FanoutError) as e:
         compiler.compile(plan)
     assert "double-count" in str(e.value)
@@ -47,7 +47,7 @@ def test_multiple_grains_cannot_combine():
 
 
 def test_filter_type_mismatch_is_caught():
-    plan = QueryPlan(metrics=["firm_count"],
+    plan = QueryPlan(measures=[{"agg": "count"}], grain="firms",
                      filters=[{"field": "is_registrant", "op": "=", "value": "Pfizer"}])
     with pytest.raises(FilterTypeError):
         compiler.compile(plan)
@@ -76,69 +76,84 @@ def test_citation_check_flags_ungrounded_ids():
 
 
 # ---------------------------------------------------------------- fan-out names the way out
-def test_fanout_names_the_metric_that_would_work():
-    """Refusing is right; refusing SILENTLY is not. `firm_count` by shortage status fans out
-    — Hospira has 195 shortages, so it would be counted 195 times and the answer would read
-    1,624 firms where there are 1,440. But the question is answerable: `distinct_firm_count`
-    counts distinct firm_ids from the shortages grain, where duplicate rows carry duplicate
-    keys. Saying "no" with a correct plan one name away is its own failure, and the repair
-    loop can only act on a diagnosis that includes the fix."""
+def test_fanout_names_the_measures_that_would_work():
+    """Refusing is right; refusing SILENTLY is not. Counting firm rows by shortage status
+    fans out — Hospira has 195 shortages, so it would be counted 195 times and the answer
+    would read 1,624 firms where there are 1,440. Two composed measures answer it correctly,
+    and which one is right depends on the question, so the error offers both: count-distinct
+    of the firm key from the shortages grain ("how many firms have one"), or count of the
+    shortage key from the firms grain ("how many each firm has")."""
     with pytest.raises(FanoutError) as ei:
         semantic.build_join_plan(
-            QueryPlan(metrics=["firm_count"], dimensions=["status"], limit=5))
-    assert ei.value.context["alternatives"] == ["distinct_firm_count"]
-    assert "distinct_firm_count" in str(ei.value)
+            QueryPlan(measures=[{"agg": "count"}], grain="firms", dimensions=["status"], limit=5))
+    alts = ei.value.context["alternatives"]
+    assert any('"column":"shortages.firm_id"' in a and '"distinct":true' in a for a in alts)
+    assert any('"column":"shortages.shortage_id"' in a for a in alts)
+    assert "composed measure" in str(ei.value)
 
 
-def test_the_suggested_alternative_actually_compiles_and_is_not_inflated():
-    """The suggestion has to be true, not plausible — so run it."""
+def test_both_suggested_measures_compile_and_are_not_inflated():
+    """A suggestion has to be true, not plausible — so run them."""
     con = db.connect()
-    sql, params, _ = compiler.compile(
-        QueryPlan(metrics=["distinct_firm_count"], dimensions=["status"], limit=50))
-    total = sum(r[-1] for r in con.execute(sql, params).fetchall())
     firms = con.execute("SELECT COUNT(*) FROM firms").fetchone()[0]
-    assert 0 < total <= firms, "a distinct count must not exceed the firms table"
+
+    def total(plan):
+        sql, params, _ = compiler.compile(plan)
+        return sum(r[-1] for r in con.execute(sql.rsplit("LIMIT", 1)[0], params))
+
+    # "how many firms have one", from the child grain
+    assert 0 < total(QueryPlan(
+        measures=[{"agg": "count", "column": "shortages.firm_id", "distinct": True}],
+        dimensions=["status"], limit=1000)) <= firms
+    # "how many each firm has", from the parent grain
+    assert total(QueryPlan(
+        measures=[{"agg": "count", "column": "shortages.shortage_id"}], grain="firms",
+        dimensions=["firm"], limit=1000)) == con.execute(
+            "SELECT COUNT(*) FROM shortages WHERE firm_id IS NOT NULL").fetchone()[0]
 
 
-def test_no_alternative_is_invented_when_the_catalogue_has_none():
-    """The hint is derived from the catalogue, so it stays empty rather than guessing."""
+def test_no_alternative_is_invented_when_no_key_relates_the_tables():
+    """The hint is derived from the foreign keys, so it stays empty rather than guessing."""
     with pytest.raises(FanoutError) as ei:
         semantic.build_join_plan(
-            QueryPlan(metrics=["product_count"], dimensions=["classification"], limit=5))
+            QueryPlan(measures=[{"agg": "count"}], grain="products", dimensions=["classification"], limit=5))
     assert ei.value.context["alternatives"] == []
 
 
 # ---------------------------------------------------------------- fan-out is decidable
-def test_fanout_is_allowed_when_the_metric_is_anchored_to_the_fanned_table():
+def test_fanout_is_allowed_when_the_measure_is_anchored_to_the_fanned_table():
     """Refusing every 1:many join was a safe approximation, not the truth. Once the join has
-    fanned firms out to one row per recall, the rows ARE recall rows, so a metric counting a
+    fanned firms out to one row per recall, the rows ARE recall rows, so a measure counting a
     recalls column counts each recall exactly once. That is what makes "every firm and its
     recall count, including the zeros" expressible at all — starting FROM recalls can only
     ever produce firms that have one."""
     jp = semantic.build_join_plan(
-        QueryPlan(metrics=["firm_recall_count"], dimensions=["firm"], limit=10))
+        QueryPlan(measures=[{"agg": "count", "column": "recalls.recall_number"}], grain="firms", dimensions=["firm"], limit=10))
     assert jp["grain"] == "firms"
     assert jp["many_tables"] == ["recalls"]
 
 
 def test_a_row_count_across_the_same_join_is_still_refused():
     """COUNT(*) over the fanned shape counts firm-recall PAIRS: 1,624 firms where there are
-    1,440. The allowance above is about the metric, never about the join."""
+    1,440. The allowance above is about the measure, never about the join."""
     with pytest.raises(FanoutError):
         semantic.build_join_plan(
-            QueryPlan(metrics=["firm_count"], dimensions=["status"], limit=10))
+            QueryPlan(measures=[{"agg": "count"}], grain="firms", dimensions=["status"], limit=10))
 
 
 def test_an_aggregate_over_the_grain_table_is_still_refused():
-    """SUM(firms.n_aliases) is multiplied by each firm's recall count. Reading a grain column
+    """SUM(firms.n_aliases) is multiplied by each firm's recall count. Reading a GRAIN column
     is the disqualifier, not the aggregate function."""
     with pytest.raises(FanoutError):
         semantic.build_join_plan(
-            QueryPlan(metrics=["alias_count"], dimensions=["classification"], limit=10))
+            QueryPlan(measures=[{"agg": "sum", "column": "firms.n_aliases"}],
+                      dimensions=["classification"], limit=10))
 
 
-def test_one_unsafe_metric_disqualifies_the_whole_plan():
-    """Safety is a property of the PLAN — the join fans out once, for every metric in it."""
+def test_one_unsafe_measure_disqualifies_the_whole_plan():
+    """Safety is a property of the PLAN — the join fans out once, for every measure in it."""
     with pytest.raises(FanoutError):
         semantic.build_join_plan(
-            QueryPlan(metrics=["firm_recall_count", "firm_count"], dimensions=["firm"], limit=10))
+            QueryPlan(measures=[{"agg": "count", "column": "recalls.recall_number"},
+                                {"agg": "count"}],
+                      grain="firms", dimensions=["firm"], limit=10))

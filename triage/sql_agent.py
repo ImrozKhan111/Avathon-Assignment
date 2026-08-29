@@ -35,7 +35,7 @@ from . import prompts
 from .errors import (AgentError, CapabilityGap, MalformedPlanError, SemanticError,
                      TransientError)
 from .llm import json_schema_for
-from .plan import MetricName, QueryPlan
+from .plan import GrainName, MetricName, QueryPlan
 
 # Enums built FROM the catalogue, exactly as `plan.py` does it — so the constrained sampler
 # cannot emit a name that does not exist, and adding a metric widens what is reachable with
@@ -45,6 +45,15 @@ FilterField = Enum("FilterField", {f: f for f in catalog.filter_names()}, type=s
 OrderBy = Enum("OrderBy", {**{"none": ""},
                            **{m: m for m in catalog.metric_names()},
                            **{d: d for d in catalog.dimension_names()}}, type=str)
+# Columns a runtime measure may aggregate, and the aggregates themselves. Both closed, so a
+# composed measure is as unfakeable as a declared metric name — what the catalogue can no
+# longer vouch for is the PAIR, which `plan.Measure` checks against the column's role.
+# "rows" rather than "" for the row count: the empty string is the internal representation,
+# but a prompt that tells a model to emit "" invites it to omit the field instead.
+MeasureColumn = Enum("MeasureColumn", {**{"rows": "rows"},
+                                       **{c.replace(".", "_"): c
+                                          for c in catalog.measure_columns()}}, type=str)
+AggName = Enum("AggName", {a: a for a in catalog.AGGS if a != "count_distinct"}, type=str)
 
 MAX_REPAIRS = 1
 
@@ -66,6 +75,22 @@ class WireFilter(BaseModel):
     values: list[str]
 
 
+class WireMeasure(BaseModel):
+    """A measure composed from a column, for everything the declared list does not name.
+
+    Seven metrics stayed declared because a person would say them out loud — shortage_count,
+    class_i_recall_count, avg_shortage_days. The fourteen that went were the same handful of
+    shapes spelled repeatedly (`product_count`, `document_count`, `chunk_count` are one
+    aggregate over three tables), and pre-naming a measure per column is what stops scaling
+    first.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    agg: AggName
+    column: MeasureColumn            # "rows" = COUNT(*), the rows of the grain itself
+    distinct: bool
+
+
 class WireQueryPlan(BaseModel):
     """The sampler-facing shape. `QueryPlan` remains the real contract — this exists only
     because two of its fields (`Any` values, `None` order_by) have no constrainable schema.
@@ -81,6 +106,11 @@ class WireQueryPlan(BaseModel):
     unanswerable_reason: str
 
     metrics: list[MetricName]
+    measures: list[WireMeasure]
+    # The table the aggregates range over. "any" means derive it, which is right almost
+    # always; name it only to count a CHILD from a PARENT grain (every firm INCLUDING those
+    # with none), which is the one shape derivation cannot reach.
+    grain: GrainName
     dimensions: list[DimensionName]
     filters: list[WireFilter]
     order_by: OrderBy
@@ -94,8 +124,8 @@ class WireQueryPlan(BaseModel):
 
     @model_validator(mode="after")
     def _coherent(self) -> "WireQueryPlan":
-        if self.answerable and not self.metrics:
-            raise ValueError("an answerable plan must select at least one metric")
+        if self.answerable and not self.metrics and not self.measures:
+            raise ValueError("an answerable plan must select at least one metric or measure")
         if not self.answerable and not self.unanswerable_reason.strip():
             raise ValueError("declining to answer requires a reason the user can act on")
         return self
@@ -108,6 +138,10 @@ class WireQueryPlan(BaseModel):
             filters.append({"field": f.field.value, "op": f.op, "value": value})
         return QueryPlan(
             metrics=[m.value for m in self.metrics],
+            measures=[{"agg": ms.agg.value,
+                       "column": "" if ms.column.value == "rows" else ms.column.value,
+                       "distinct": ms.distinct} for ms in self.measures],
+            grain=self.grain.value,
             dimensions=[d.value for d in self.dimensions],
             filters=filters,
             order_by=self.order_by.value or None,

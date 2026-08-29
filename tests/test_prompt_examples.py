@@ -45,15 +45,23 @@ def json_objects(text: str) -> list[str]:
     return out
 
 
+# A prompt also contains JSON FRAGMENTS used to illustrate one field — a single measure, a
+# filter — which are not plans and would fail a whole-plan schema. A worked example is an
+# object carrying the model's discriminating field.
+DISCRIMINATOR = {"sql": "answerable", "gate": "blocked", "planner": "nodes"}
+
+
 def examples_in(agent: str) -> list[dict]:
     out = []
     for block in json_objects(prompts.system(agent)):
         if block.startswith("{{"):                  # `{{table:x}}` placeholders are not JSON
             continue
         try:
-            out.append(json.loads(block))
+            obj = json.loads(block)
         except json.JSONDecodeError:
             continue                                # prose braces, not an example
+        if isinstance(obj, dict) and DISCRIMINATOR[agent] in obj:
+            out.append(obj)
     return out
 
 

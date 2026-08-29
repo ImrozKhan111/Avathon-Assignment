@@ -36,6 +36,11 @@ def compile(plan, rbac_denied_tables: set[str] | None = None) -> tuple[str, list
         group_cols.append(col)
     for m in plan.metric_strs():
         select_parts.append(f"{catalog.METRICS[m]['sql']} AS {m}")
+    # Composed measures render exactly like declared ones. The alias is derived from the
+    # aggregate and column rather than chosen, so the same measure always produces the same
+    # SQL — which is what keeps golden tests meaningful now that measures are not pre-named.
+    for sql_expr, alias in plan.measure_sql():
+        select_parts.append(f"{sql_expr} AS {alias}")
 
     # Every filter becomes a fragment plus its bound values; WHERE it lands is decided below.
     def _fragment(f) -> tuple[str, list]:
@@ -90,7 +95,8 @@ def compile(plan, rbac_denied_tables: set[str] | None = None) -> tuple[str, list
 
     # ORDER BY: explicit, else first metric desc when grouping
     order_sql = ""
-    order_key = plan.order_by or (plan.metric_strs()[0] if group_cols else None)
+    measured = plan.metric_strs() + [a for _sql, a in plan.measure_sql()]
+    order_key = plan.order_by or (measured[0] if group_cols else None)
     if order_key:
         order_sql = f"ORDER BY {order_key} {'DESC' if plan.descending else 'ASC'}"
 
@@ -101,5 +107,6 @@ def compile(plan, rbac_denied_tables: set[str] | None = None) -> tuple[str, list
     meta = {"grain": grain, "joins": [st["table"] for st in jp["steps"]],
             "fanned_out": jp.get("many_tables", []),
             "include_unmatched": bool(plan.include_unmatched),
-            "dimensions": list(plan.dimensions), "metrics": plan.metric_strs()}
+            "dimensions": list(plan.dimensions), "metrics": plan.metric_strs(),
+            "measures": [a for _sql, a in plan.measure_sql()]}
     return sql, params, meta

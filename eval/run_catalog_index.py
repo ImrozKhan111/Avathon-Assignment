@@ -26,12 +26,18 @@ def build_index(top_metrics: int | None = None) -> CatalogueIndex:
     return idx
 
 
-def score_case(idx: CatalogueIndex, question, gold_metrics, gold_grain, why) -> CaseResult:
+def score_case(idx: CatalogueIndex, question, gold, gold_grain, why) -> CaseResult:
+    """`gold` holds what the slice must reach for the question to stay answerable: declared
+    metric names, and — since most measures are now composed at runtime rather than named —
+    qualified `table.column` names the plan would aggregate. A question is satisfied by ANY
+    of them, because a count of firms and a distinct count of firm ids answer the same ask.
+    """
     case = CaseResult(name=question[:56], why=why)
     sl = idx.select(question)
-    got = set(sl.metrics)
-    case.checks.append(check("metric_recall", bool(gold_metrics & got),
-                             f"want any of {sorted(gold_metrics)} got {sorted(got)}"))
+    reachable = set(sl.metrics) | set(sl.measure_columns)
+    case.checks.append(check("metric_recall", bool(gold & reachable),
+                             f"want any of {sorted(gold)} got metrics {sorted(sl.metrics)}"
+                             f" + {len(sl.measure_columns)} measure columns"))
     if gold_grain:
         case.checks.append(check("grain", sl.grain == gold_grain,
                                  f"want {gold_grain} got {sl.grain}"))

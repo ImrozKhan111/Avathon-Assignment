@@ -105,6 +105,7 @@ class Entry:
 @dataclass
 class Slice:
     metrics: list[str] = field(default_factory=list)
+    measure_columns: list[str] = field(default_factory=list)
     dimensions: list[str] = field(default_factory=list)
     filters: list[str] = field(default_factory=list)
     grain: str | None = None
@@ -114,6 +115,7 @@ class Slice:
     def as_trace(self) -> dict:
         return {"stuffed": self.stuffed, "grain": self.grain,
                 "tables": sorted(self.tables), "metrics": self.metrics,
+                "measure_columns": self.measure_columns,
                 "dimensions": self.dimensions, "filters": self.filters}
 
 
@@ -135,6 +137,17 @@ def build_entries() -> list[Entry]:
         out.append(Entry("metric", name,
                          name_text=" ".join(_split_identifier(name) + [m["grain"]]),
                          desc_text=m["desc"], table=m["grain"], grain=m["grain"]))
+    # Measure columns are entries too, and they have to be: with measures composed at runtime
+    # a whole TABLE can have no declared metric, and grain selection used to read the grain
+    # off the top-ranked METRIC. Ask "how many firms are in the data" after the firms metrics
+    # were removed and nothing ranked, so the index gave up and returned the full catalogue —
+    # the slice silently stopped slicing rather than failing.
+    for col in catalog.measure_columns():
+        table = col.split(".", 1)[0]
+        out.append(Entry("column", col,
+                         name_text=" ".join(_split_identifier(col.replace(".", " ")) + [table]),
+                         desc_text=f"{catalog.role(col)} column of {table}",
+                         table=table, grain=table))
     for name, col in catalog.DIMENSIONS.items():
         out.append(Entry("dimension", name,
                          name_text=" ".join(_split_identifier(name) + _split_identifier(col)),
@@ -214,8 +227,9 @@ class CatalogueIndex:
         self.stuff_below = stuff_below
 
     def full_slice(self) -> Slice:
-        return Slice(metrics=list(catalog.METRICS), dimensions=list(catalog.DIMENSIONS),
-                     filters=list(catalog.FILTERS), tables=set(catalog.TABLES), stuffed=True)
+        return Slice(metrics=list(catalog.METRICS), measure_columns=catalog.measure_columns(),
+                     dimensions=list(catalog.DIMENSIONS), filters=list(catalog.FILTERS),
+                     tables=set(catalog.TABLES), stuffed=True)
 
     def select(self, question: str) -> Slice:
         if len(self.entries) < self.stuff_below:
@@ -229,12 +243,18 @@ class CatalogueIndex:
             return self.full_slice()          # nothing matched; better broad than empty
 
         metrics = [e for e, _s in ranked if e.kind == "metric"][:TOP_METRICS]
-        if not metrics:
-            return self.full_slice()
 
         # ONE grain. This is the decision a flat top-k never makes, and every reachability
         # question below depends on it.
-        grain = metrics[0].grain
+        #
+        # The grain comes from the best-ranked thing that HAS one — a declared metric or a
+        # measurable column. Reading it off metrics alone worked only while every table had a
+        # metric; now that most measures are composed, a question about `firms` or `documents`
+        # ranks columns and no metric at all.
+        anchor = next((e for e, _s in ranked if e.grain), None)
+        if anchor is None:
+            return self.full_slice()
+        grain = anchor.grain
         tables = reachable_tables(grain)
 
         keep_metrics = [e.name for e in metrics if e.grain == grain]
@@ -250,8 +270,18 @@ class CatalogueIndex:
             if name in catalog.FILTERS and name not in filts:
                 filts.append(name)
 
-        return Slice(metrics=keep_metrics, dimensions=dims, filters=filts,
-                     grain=grain, tables=tables, stuffed=False)
+        # Measure columns are bounded by TABLE WIDTH, not by catalogue size. Listing every
+        # column of every reachable table put the slice at 78% of the full catalogue, which
+        # defeats the point of slicing at all. What a measure actually needs is the grain's
+        # own columns — that is where an aggregate usually lands — plus the KEYS of the tables
+        # around it, which is how a child is counted from a parent grain. Everything else is
+        # a column you could aggregate but would have no reason to.
+        cols = [c for c in catalog.measure_columns() if c.startswith(f"{grain}.")]
+        cols += [c for c in catalog.measure_columns()
+                 if c.split(".", 1)[0] in tables and catalog.role(c) == "key"
+                 and not c.startswith(f"{grain}.")]
+        return Slice(metrics=keep_metrics, measure_columns=cols, dimensions=dims,
+                     filters=filts, grain=grain, tables=tables, stuffed=False)
 
 
 def render(sl: Slice) -> str:
@@ -279,6 +309,22 @@ def render(sl: Slice) -> str:
         if edges:
             joins = ("\n\nJOINS available from this grain (the compiler walks these; you do "
                      "not write them).\n" + "\n".join(edges))
-    return (f"{head}{metrics}\n\n"
+    # Grouped by role, because the ROLE is the rule: it decides which aggregates are legal,
+    # and listing 69 columns without it would invite `sum` on an identifier — valid SQL,
+    # meaningless number. Printing the permitted aggregates beside each group is cheaper than
+    # a rejection and a repair round trip.
+    by_role: dict[str, list[str]] = {}
+    for c in sl.measure_columns:
+        by_role.setdefault(catalog.role(c) or "?", []).append(c)
+    lines = []
+    for r in sorted(by_role):
+        allowed = sorted(a for a, roles in catalog.AGG_ROLES.items() if r in roles)
+        lines.append(f"  {r} columns — {', '.join(allowed)}\n"
+                     + "\n".join(f"      {c}" for c in sorted(by_role[r])))
+    measures = ("\n\nMEASURES — compose one when no metric above fits: "
+                '{\"agg\": ..., \"column\": ..., \"distinct\": ...}. Use column \"rows\" '
+                "for a plain row count. An aggregate not listed for a column's role is "
+                "rejected.\n" + "\n".join(lines)) if sl.measure_columns else ""
+    return (f"{head}{metrics}{measures}\n\n"
             f"DIMENSIONS — legal GROUP BY columns.\n{dims}\n\n"
             f"FILTERS — legal WHERE columns, with their type.\n{filters}{joins}")

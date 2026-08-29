@@ -19,9 +19,9 @@ CATALOG_INDEX_CASES = [
      "the plainest metric must never be sliced out"),
     ("How many recalls were there?", {"recall_count"}, "recalls",
      "same, on the sibling grain"),
-    ("How many products do we list?", {"product_count"}, "products",
+    ("How many products do we list?", {"products.product_ndc"}, "products",
      "a grain reached by no other question in this set"),
-    ("How many documents are in the corpus?", {"document_count"}, "documents",
+    ("How many documents are in the corpus?", {"documents.doc_id"}, "documents",
      "the document grain must remain reachable"),
 
     # ---------------------------------------------------------------- conditional metrics
@@ -29,7 +29,7 @@ CATALOG_INDEX_CASES = [
      "recalls", "either the dedicated metric or the countable base must survive"),
     ("Which shortages are still open?", {"current_shortage_count", "shortage_count"},
      "shortages", "status-conditional metric"),
-    ("How many recalls are still ongoing?", {"ongoing_recall_count", "recall_count"},
+    ("How many recalls are still ongoing?", {"recall_count", "recalls.recall_number"},
      "recalls", "conditional on the recall side"),
 
     # ---------------------------------------------------------------- rates and averages
@@ -43,10 +43,10 @@ CATALOG_INDEX_CASES = [
      {"avg_shortage_days"}, "shortages", "paraphrased duration"),
 
     # ---------------------------------------------------------------- distinct counts
-    ("How many different drugs are in shortage?", {"distinct_drug_count"}, "shortages",
+    ("How many different drugs are in shortage?", {"shortages.norm_drug"}, "shortages",
      "'different' is the only signal separating this from shortage_count"),
     ("How many distinct firms have reported a shortage?",
-     {"distinct_firm_count", "shortage_count"}, "shortages", "distinct on the firm axis"),
+     {"shortages.firm_id", "shortage_count"}, "shortages", "distinct on the firm axis"),
 
     # ---------------------------------------------------------------- breakdowns
     ("Which firms have the most drug shortages?", {"shortage_count"}, "shortages",
@@ -57,9 +57,9 @@ CATALOG_INDEX_CASES = [
      "no verb at all"),
 
     # ---------------------------------------------------------------- entity questions
-    ("How many firms are in the data?", {"firm_count"}, "firms",
+    ("How many firms are in the data?", {"firms.firm_id"}, "firms",
      "the firms grain itself"),
-    ("How many name spellings were collapsed into firms?", {"alias_count"}, "firms",
+    ("How many name spellings were collapsed into firms?", {"firms.n_aliases"}, "firms",
      "worded entirely unlike the metric name"),
 
     # ---------------------------------------------------------------- zeros must be reachable
@@ -68,7 +68,7 @@ CATALOG_INDEX_CASES = [
     # like an answer to "every firm and its recall count" and silently omits the 1,001 firms
     # that have none. The slice has to reach the metric that keeps them.
     ("List every firm and how many recalls it has, including firms with none.",
-     {"firm_recall_count"}, "firms", "the zeros are the question"),
-    ("Which firms have no shortages at all?", {"firm_shortage_count"}, "firms",
-     "a question about absence is unanswerable from the shortages grain"),
+     {"recalls.recall_number"}, None, "the zeros are the question — the slice must reach a\n      recalls key to count from the firms grain; which grain its METRICS were chosen for\n      does not constrain a composed measure"),
+    ("Which firms have no shortages at all?", {"shortages.shortage_id"}, None,
+     "absence needs a shortages key counted from the firms grain, with include_unmatched"),
 ]
