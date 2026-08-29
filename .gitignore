@@ -35,3 +35,7 @@ data/corpus/
 # Those are the committed real-data snapshot. They are what makes the build reproducible
 # from a clean clone without hitting the FDA and SEC APIs (which rate-limit, change
 # continuously, and in FDA's case will block a repeat crawler outright).
+
+# The assignment brief itself. Marked "Internal Use Only - Not for Distribution" on its own
+# cover page, so it must not be committed to a repository that gets shared with reviewers.
+Avathon_AI_Hiring_Challenge*.docx

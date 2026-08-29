@@ -1,0 +1,22 @@
+{
+  "question": "what did each shortage cost us in lost revenue",
+  "why_this_case": "the SQL agent must DECLINE: no measure expresses cost, and the nearest compiling plan would return a record count that reads like an answer",
+  "result": {
+    "ok": false,
+    "code": "E_OUT_OF_SCOPE",
+    "answer": "The question asks about financial impact (lost revenue) which is not present in the pharmaceutical supply-chain data system. The system tracks shortage records, their reasons, duration, and status, but does not contain revenue data, financial statements, or cost information. This is a business intelligence question that falls outside the scope of supply agreements, risk disclosures, and FDA shortage/recall records.",
+    "options": null,
+    "trace": {
+      "question": "what did each shortage cost us in lost revenue",
+      "stage": [
+        {
+          "node": "error",
+          "code": "E_OUT_OF_SCOPE",
+          "context": {
+            "reason": "The user is asking for a measure (lost revenue cost per shortage) that does not exist in the available data. While shortages themselves are in scope, the financial quantification of their business impact is not."
+          }
+        }
+      ]
+    }
+  }
+}

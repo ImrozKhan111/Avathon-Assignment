@@ -1,17 +1,32 @@
-# Deterministic core — pure stdlib plus:
-pydantic>=2.6,<3
-pytest>=8.0
+# Python 3.14.6  (3.11+ required — the code uses `X | None` unions and `match` is avoided,
+# but 3.11 is the floor for the typing syntax used throughout.)
+#
+# Versions are PINNED rather than ranged. A range is a promise that every future release
+# behaves the same, which nobody can make: pydantic 2.x has changed validator semantics
+# inside a minor, and this repo's whole guarantee is that a plan which validates today
+# validates identically tomorrow. Pinning is what makes "reproducible from a clean clone"
+# a fact rather than an intention.
 
-# Retrieval. BM25 is SQLite FTS5 (stdlib); the dense side is TF-IDF + truncated SVD in
-# numpy, so the whole retrieval path runs offline with no model download and no API key.
-numpy>=1.26
+# --- deterministic core ---------------------------------------------------------------
+# The typed plan, the catalogue-closed enums, and every schema the models are constrained
+# to. `extra="forbid"` and enum membership are load-bearing, not stylistic.
+pydantic==2.13.4
 
-# The gate is a model call — guardrails, scope, decomposition and conversational reframing
-# in one pass — so this is required to RUN the system. It is not required to TEST it: the
-# suite injects a fake client and stays offline, and the live eval is opt-in.
-anthropic>=1.0
+# --- retrieval ------------------------------------------------------------------------
+# BM25 is SQLite FTS5 (stdlib). The dense side is TF-IDF -> truncated SVD in numpy, so the
+# whole retrieval path runs offline with no model download and no API key.
+numpy==2.5.2
 
-# The prompts live in prompts/agents.yaml rather than in the code, so they can be read and
-# edited without reading Python. YAML because a prompt is multi-line text with quotes and
-# JSON examples in it, and JSON would escape every newline into unreadability.
-pyyaml>=6.0
+# --- the model seam -------------------------------------------------------------------
+# Required to RUN the system; NOT required to test it. The suite injects a fake client and
+# stays offline, so `pytest` needs no key and costs nothing.
+anthropic==1.1.0
+
+# --- prompts and catalogue as data ----------------------------------------------------
+# Both live in YAML rather than in Python, so they can be read and edited without reading
+# code. YAML because a prompt is multi-line text containing quotes and JSON examples, and
+# JSON would escape every newline into unreadability.
+pyyaml==6.0.3
+
+# --- tests ----------------------------------------------------------------------------
+pytest==9.1.1

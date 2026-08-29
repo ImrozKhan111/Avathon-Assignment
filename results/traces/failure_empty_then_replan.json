@@ -1,0 +1,145 @@
+{
+  "question": "what do Anthea Pharma's contracts say about termination for breach",
+  "why_this_case": "reaches every node, retrieves nothing, replans once, and refuses honestly",
+  "result": {
+    "ok": false,
+    "code": "E_NO_ANSWER",
+    "answer": "Nothing in the tables or the documents matched.",
+    "failed_agent": null,
+    "trace": {
+      "question": "what do Anthea Pharma's contracts say about termination for breach",
+      "stage": [
+        {
+          "node": "gate",
+          "normalized": "what do Anthea Pharma's contracts say about termination for breach",
+          "question": "what do Anthea Pharma's contracts say about termination for breach",
+          "mentions": [
+            "Anthea Pharma"
+          ],
+          "rewritten_from_history": false,
+          "notes": []
+        },
+        {
+          "node": "linker",
+          "mentions": [
+            {
+              "surface": "Anthea Pharma",
+              "status": "resolved",
+              "best": "FIRM-anthea-pharma",
+              "score": 0.853,
+              "how": [
+                "exact:anthea~anthea"
+              ],
+              "candidates": [
+                "FIRM-anthea-pharma",
+                "FIRM-new-life-pharma-llc",
+                "FIRM-pharmadel-llc",
+                "FIRM-pharmakon-pharmaceuticals",
+                "FIRM-pharmasol-corporation"
+              ]
+            }
+          ]
+        },
+        {
+          "node": "planner",
+          "nodes": [
+            {
+              "id": "anthea_contracts",
+              "kind": "docs",
+              "question": "what do Anthea Pharma's contracts say about termination for breach",
+              "depends_on": [],
+              "subjects": [],
+              "mentions": [
+                "Anthea Pharma"
+              ]
+            }
+          ],
+          "levels": [
+            [
+              "anthea_contracts"
+            ]
+          ],
+          "notes": "single docs node retrieves contract termination-for-breach clauses for the named firm",
+          "attempt": 0
+        },
+        {
+          "node": "executor",
+          "waves": [
+            {
+              "level": 0,
+              "ran": [
+                "anthea_contracts"
+              ],
+              "skipped": []
+            }
+          ],
+          "nodes": {
+            "anthea_contracts": {
+              "query": "what do Anthea Pharma's contracts say about termination for breach",
+              "scoped_by": "mentions",
+              "firm_ids": [
+                "FIRM-anthea-pharma"
+              ],
+              "eligible_chunks": 0,
+              "hits": 0,
+              "chunk_ids": [],
+              "scope_matched": false
+            }
+          },
+          "failures": {},
+          "attempt": 0
+        },
+        {
+          "node": "planner",
+          "nodes": [
+            {
+              "id": "anthea_contracts",
+              "kind": "docs",
+              "question": "what do Anthea Pharma's contracts say about termination, breach, contract termination clauses, or ending agreements",
+              "depends_on": [],
+              "subjects": [],
+              "mentions": [
+                "Anthea Pharma"
+              ]
+            }
+          ],
+          "levels": [
+            [
+              "anthea_contracts"
+            ]
+          ],
+          "notes": "Single docs node with expanded query language to catch termination and breach language in supply agreements under various phrasings, since the previous narrower query found nothing.",
+          "attempt": 1,
+          "replanned_after": "  [anthea_contracts] (docs) what do Anthea Pharma's contracts say about termination for breach\n      RAN but found no passages"
+        },
+        {
+          "node": "executor",
+          "waves": [
+            {
+              "level": 0,
+              "ran": [
+                "anthea_contracts"
+              ],
+              "skipped": []
+            }
+          ],
+          "nodes": {
+            "anthea_contracts": {
+              "query": "what do Anthea Pharma's contracts say about termination, breach, contract termination clauses, or ending agreements",
+              "scoped_by": "mentions",
+              "firm_ids": [
+                "FIRM-anthea-pharma"
+              ],
+              "eligible_chunks": 0,
+              "hits": 0,
+              "chunk_ids": [],
+              "scope_matched": false
+            }
+          },
+          "failures": {},
+          "attempt": 1
+        }
+      ]
+    }
+  }
+}
