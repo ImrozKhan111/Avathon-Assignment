@@ -121,7 +121,8 @@ def render_rows(rows: list[dict], limit: int = 10) -> str:
 class Executor:
     def __init__(self, sql_agent, docs_agent, resolve_entities=None,
                  resolved_ids: list[str] | None = None,
-                 max_workers: int = MAX_WORKERS):
+                 max_workers: int = MAX_WORKERS, trace_id: str = "-"):
+        self.trace_id = trace_id
         self.sql_agent = sql_agent
         self.docs_agent = docs_agent
         # Firm ids the linker resolved for THIS question, before any node ran. A document
@@ -187,4 +188,4 @@ class Executor:
         running a document node without its scope is the wrong-companies bug the edge exists
         to prevent.
         """
-        return Pipeline(self._run_node).run(dag)
+        return Pipeline(self._run_node).run(dag, qid=self.trace_id)

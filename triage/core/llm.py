@@ -122,8 +122,12 @@ class Claude:
     know its exception hierarchy."""
 
     def __init__(self, model: str | None = None, effort: str = DEFAULT_EFFORT, client=None,
-                 node: str | None = None):
+                 node: str | None = None, trace_id: str = "-"):
         self.node = node
+        # Held on the client rather than read from ambient state, so a call logs under the
+        # right question no matter which thread the caller is running on. One client is built
+        # per node per question, which is exactly the lifetime this id has.
+        self.trace_id = trace_id
         self.model = model or model_name(node)
         self.effort = effort
         self.calls: list[dict] = []          # per-process record, surfaced in the trace
@@ -162,7 +166,7 @@ class Claude:
         try:
             resp = self._client.messages.create(**kwargs)
         except Exception as e:
-            obs.log("llm.call", model=self.model, node=self.node,
+            obs.log("llm.call", qid=self.trace_id, model=self.model, node=self.node,
                     ms=round((time.perf_counter() - t0) * 1000, 1),
                     ok=False, error=type(e).__name__)
             # The seam exists so callers never import `anthropic` to know what went wrong.
@@ -181,7 +185,8 @@ class Claude:
         # Cache reads are logged because they are most of the cost story: the catalogue and
         # the system prompts are cached, so a run where they MISS is several times the price
         # of one where they hit, and nothing else would show you that.
-        obs.log("llm.call", ms=round((time.perf_counter() - t0) * 1000, 1), ok=True,
+        obs.log("llm.call", qid=self.trace_id,
+                ms=round((time.perf_counter() - t0) * 1000, 1), ok=True,
                 node=self.node, **{k: v for k, v in usage.items() if k != "model"},
                 model=self.model)
         if resp.stop_reason == "refusal":

@@ -22,18 +22,12 @@ question can be picked out of interleaved output — the executor runs nodes on 
 they WILL interleave.
 """
 from __future__ import annotations
-import contextvars
 import json
 import os
 import sys
 import threading
 import time
 import uuid
-
-# The question this thread is working on. A ContextVar rather than a parameter threaded
-# through every call: the alternative is an argument on every agent method that exists only
-# for logging, which is how observability ends up shaping the interfaces it observes.
-_QID: contextvars.ContextVar[str] = contextvars.ContextVar("qid", default="-")
 
 _LOCK = threading.Lock()
 _DEST = os.environ.get("TRIAGE_LOG", "").strip()
@@ -47,31 +41,31 @@ def _stream():
     return sys.stderr
 
 
-def new_question(question: str) -> str:
-    """Start a correlation id for one question. Returns it so the caller can report it."""
-    qid = uuid.uuid4().hex[:12]
-    _QID.set(qid)
-    return qid
+def new_question() -> str:
+    """A correlation id for one question. The caller HOLDS it and passes it to whatever logs.
+
+    It used to live in a ContextVar, which read well and broke three times: a ContextVar does
+    not cross a thread boundary, so it was lost by the old thread pool, then by LangGraph's
+    workers, then again by a fix that shared one copied context across threads. Ambient state
+    is exactly the wrong shape for something that must survive every concurrency boundary in
+    the system, including the ones a library owns and I do not. Passed explicitly, there is
+    no boundary to survive.
+    """
+    return uuid.uuid4().hex[:12]
 
 
-def qid() -> str:
-    return _QID.get()
+def log(event: str, qid: str = "-", **fields) -> None:
+    """One event. Field names are stable — these lines are meant to be parsed, not read.
 
-
-def adopt_question(qid_: str) -> None:
-    """Take on an id decided elsewhere. Needed because LangGraph runs workers on its own
-    threads and a ContextVar does not cross a thread boundary, so the id travels in the
-    payload and is re-set on arrival. Correlating those lines is the whole reason the id
-    exists — they are the ones that interleave."""
-    _QID.set(qid_)
-
-
-def log(event: str, **fields) -> None:
-    """One event. Field names are stable — these lines are meant to be parsed, not read."""
+    `qid` is a plain argument. A line without one is still emitted, as "-", because a log
+    that refuses to record something is worse than one that records it uncorrelated — but a
+    "-" in production means a call site forgot, and `tests/test_obs.py` asserts that a whole
+    question emits exactly one id.
+    """
     out = _stream()
     if out is None:
         return
-    rec = {"ts": round(time.time(), 3), "qid": _QID.get(), "event": event}
+    rec = {"ts": round(time.time(), 3), "qid": qid, "event": event}
     for k, v in fields.items():
         # Never log the question or any document text. A log that carries the payload has the
         # retention problem of the data it describes, and these are meant to be cheap to keep.
@@ -89,15 +83,15 @@ class timer:
     took 30 seconds and then timed out is a different problem from one that failed instantly.
     """
 
-    def __init__(self, event: str, **fields):
-        self.event, self.fields = event, fields
+    def __init__(self, event: str, qid: str = "-", **fields):
+        self.event, self.qid, self.fields = event, qid, fields
 
     def __enter__(self):
         self.t0 = time.perf_counter()
         return self
 
     def __exit__(self, exc_type, exc, tb):
-        log(self.event,
+        log(self.event, qid=self.qid,
             ms=round((time.perf_counter() - self.t0) * 1000, 1),
             ok=exc_type is None,
             **({"error": exc_type.__name__} if exc_type else {}),

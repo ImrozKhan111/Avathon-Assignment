@@ -105,20 +105,24 @@ def replan_feedback(dag, results: dict, etrace: dict) -> str | None:
     return "\n".join(lines) if lines else None
 
 
-def _build_executor(k: int, resolution):
+def _build_executor(k: int, resolution, qid: str = "-"):
     """A fresh executor per attempt. The retriever is shared and thread-safe; the database
-    connections are not, so a replan must not reuse the ones a finished run closed."""
+    connections are not, so a replan must not reuse the ones a finished run closed.
+
+    `qid` is threaded rather than read from ambient state: it has to reach a model client
+    built here and a graph node running on a thread this function never sees."""
     resolved = resolution.resolved()
 
     def make():
-        ex = Executor(SQLAgent(Claude(node="sql")),
+        ex = Executor(SQLAgent(Claude(node="sql", trace_id=qid)),
                       # `con` is what enables mention-level scoping — without it the branch
                       # that uses it is unreachable, which is exactly what happened: the
                       # parameter was added and never passed.
                       DocsAgent(_get_retriever(), k=k,
                                 con=db.connect(check_same_thread=False)),
                       resolve_entities=lambda _q, _con: resolved,
-                      resolved_ids=[fid for fid, _surface in resolved])
+                      resolved_ids=[fid for fid, _surface in resolved],
+                      trace_id=qid)
         return ex.run
     return make
 
@@ -157,9 +161,10 @@ def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
     """
     # One correlation id per question. Every log line below carries it, which is the only
     # way to reassemble a run: the executor runs nodes on threads, so their lines interleave.
-    qid = obs.new_question(question)
+    qid = obs.new_question()
     started = time.perf_counter()
-    obs.log("question.start", chars=len(question), k=k, multi_turn=session is not None)
+    obs.log("question.start", qid=qid, chars=len(question), k=k,
+        multi_turn=session is not None)
 
     trace = {"question": question, "qid": qid, "stage": []}
     con = db.connect()
@@ -168,7 +173,7 @@ def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
         doc_types = [r[0] for r in con.execute("SELECT DISTINCT doc_type FROM documents")]
         # One client per node, so the model can differ where measurement says it must.
         # See triage/llm.py NODE_MODELS.
-        llm = Claude(node="gate")
+        llm = Claude(node="gate", trace_id=qid)
 
         # NODE 1 — the gate. Guardrails, scope and conversational reframing in one call.
         # Everything after this may assume the text is in scope and SELF-CONTAINED.
@@ -237,8 +242,8 @@ def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
         # different problem, and a loop that keeps replanning burns money converging on
         # nothing. The failures are fed back verbatim so the planner is re-deciding with the
         # evidence rather than guessing again.
-        planner = Planner(Claude(node="planner"), doc_types=doc_types)
-        executor_factory = _build_executor(k, resolution)
+        planner = Planner(Claude(node="planner", trace_id=qid), doc_types=doc_types)
+        executor_factory = _build_executor(k, resolution, qid)
 
         dag = ptrace = results = etrace = None
         feedback = None
@@ -284,7 +289,7 @@ def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
                                         "question": msg, "options": [],
                                         "status": first.get("code", "E_NO_ANSWER")},
                                blocked=True, block_stage="capability")
-            obs.log("question.done", ok=False, code=first.get("code", "E_NO_ANSWER"),
+            obs.log("question.done", qid=qid, ok=False, code=first.get("code", "E_NO_ANSWER"),
                     ms=round((time.perf_counter() - started) * 1000, 1),
                     failed_agent=nid, nodes=len(dag.nodes))
             return {"ok": False, "code": first.get("code", "E_NO_ANSWER"),
@@ -292,7 +297,7 @@ def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
 
         # NODE 5 — synthesis. The model chooses what to say; every figure is substituted
         # from executor state, so no number in the answer has passed through a model.
-        synth = Synthesizer(Claude(node="synth")).run(gated.question, tables, citations, etrace["failures"])
+        synth = Synthesizer(Claude(node="synth", trace_id=qid)).run(gated.question, tables, citations, etrace["failures"])
         trace["stage"].append({"node": "synthesizer", **synth["trace"]})
 
         out = {"ok": True, "answer": synth["answer"], "tables": tables,
@@ -301,7 +306,7 @@ def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
         # The one line a dashboard would chart: outcome, route, shape and wall time. Token
         # totals stay on the per-call lines rather than being summed here, so a run that dies
         # mid-question still leaves its cost recorded.
-        obs.log("question.done", ok=True, route=out["route"],
+        obs.log("question.done", qid=qid, ok=True, route=out["route"],
                 ms=round((time.perf_counter() - started) * 1000, 1),
                 nodes=len(dag.nodes), tables=len(tables), citations=len(citations),
                 replanned=sum(1 for st in trace["stage"] if st.get("node") == "planner") - 1)
@@ -313,13 +318,13 @@ def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
         trace["stage"].append({"node": "error", "code": e.code, "context": e.context})
         # A refusal is an OUTCOME, not a crash: `code` is what distinguishes "we cannot answer
         # that" from "we broke", and charting the two together would hide both.
-        obs.log("question.done", ok=False, code=e.code,
+        obs.log("question.done", qid=qid, ok=False, code=e.code,
                 ms=round((time.perf_counter() - started) * 1000, 1))
         return {"ok": False, "code": e.code, "answer": e.message,
                 "options": e.context.get("options"), "trace": trace}
     except Exception as e:
         trace["stage"].append({"node": "error", "code": "E_INTERNAL", "detail": str(e)[:300]})
-        obs.log("question.done", ok=False, code="E_INTERNAL", error=type(e).__name__,
+        obs.log("question.done", qid=qid, ok=False, code="E_INTERNAL", error=type(e).__name__,
                 ms=round((time.perf_counter() - started) * 1000, 1))
         return {"ok": False, "code": "E_INTERNAL", "answer": str(e).splitlines()[0],
                 "trace": trace}

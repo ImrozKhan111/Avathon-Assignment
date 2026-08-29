@@ -50,6 +50,7 @@ class RunState(TypedDict):
     # The plan being executed. Carried IN state rather than closed over, so the graph object
     # is built once and reused across questions — a compiled graph is not cheap to rebuild.
     dag: QueryDAG
+    qid: str                 # the question's correlation id, carried rather than ambient
     results: Annotated[dict, operator.or_]
     failures: Annotated[dict, operator.or_]
     waves: Annotated[list, operator.add]
@@ -95,9 +96,10 @@ def build_graph(run_one):
         # LangGraph runs workers on its own threads, so the correlation id has to travel in
         # the PAYLOAD — a ContextVar does not cross a thread boundary, and every node logged
         # `qid: "-"` until it did. Same failure as the old thread pool had; different owner.
-        obs.adopt_question(payload.get("qid", "-"))
-        with obs.timer("node.run", node=node.id, kind=node.kind,
-                       depends_on=len(node.depends_on)):
+        # The id arrives in the payload rather than from ambient state — LangGraph runs
+        # workers on its own threads, and a ContextVar does not cross that boundary.
+        with obs.timer("node.run", qid=payload.get("qid", "-"), node=node.id,
+                       kind=node.kind, depends_on=len(node.depends_on)):
             try:
                 return {"results": {node.id: run_one(node, results)}}
             except AgentError as e:
@@ -124,7 +126,7 @@ def build_graph(run_one):
         runnable, blocked = _next_wave(state)
         if not runnable and not blocked:
             return END
-        qid = obs.qid()
+        qid = state.get("qid", "-")
         return ([Send("work", {"node": nodes[n], "results": dict(state["results"]),
                                "qid": qid})
                  for n in runnable]
@@ -148,8 +150,8 @@ class Pipeline:
     def __init__(self, run_one):
         self.app = build_graph(run_one)
 
-    def run(self, dag: QueryDAG) -> tuple[dict, dict]:
-        state = {"results": {}, "failures": {}, "waves": [], "dag": dag}
+    def run(self, dag: QueryDAG, qid: str = "-") -> tuple[dict, dict]:
+        state = {"results": {}, "failures": {}, "waves": [], "dag": dag, "qid": qid}
         out = self.app.invoke(state, {"recursion_limit": RECURSION_LIMIT,
                                       "max_concurrency": 4})
         results, failures = out["results"], out["failures"]

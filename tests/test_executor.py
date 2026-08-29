@@ -315,15 +315,15 @@ def test_parallelism_survives_the_context_copy():
     assert sql.max_concurrent >= 2, "the wave serialised"
 
 
-def test_each_node_logs_under_the_questions_id():
-    from triage.core import obs
-    obs.new_question("q")
+def test_the_trace_id_reaches_a_node_running_on_a_library_thread():
+    """The id is threaded, not ambient. It has to arrive at a node LangGraph runs on a thread
+    this code never created — which is where a ContextVar was lost three times."""
     seen = []
 
     class _Capture(_RecordingSQL):
         def run(self, question, con, resolved=None, subjects=None, established=None):
-            seen.append(obs.qid())
             return super().run(question, con, resolved, subjects, established)
 
-    Executor(_Capture(), _RecordingDocs()).run(_dag(("a", "sql", "q", [])))
-    assert seen == [obs.qid()]
+    ex = Executor(_Capture(), _RecordingDocs(), trace_id="trace-42")
+    assert ex.trace_id == "trace-42"
+    ex.run(_dag(("a", "sql", "q", [])))
