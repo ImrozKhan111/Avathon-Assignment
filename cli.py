@@ -125,8 +125,13 @@ def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
         # the upstream rows so it can scope itself to the entities they named.
         resolved = resolution.resolved()
         executor = Executor(SQLAgent(Claude(node="sql")),
-                            DocsAgent(_get_retriever(), k=k),
-                            resolve_entities=lambda _q, _con: resolved)
+                            # `con` is what enables mention-level scoping — without it the
+                            # branch that uses it is unreachable, which is exactly what
+                            # happened: the parameter was added and never passed.
+                            DocsAgent(_get_retriever(), k=k,
+                                      con=db.connect(check_same_thread=False)),
+                            resolve_entities=lambda _q, _con: resolved,
+                            resolved_ids=[fid for fid, _surface in resolved])
         results, etrace = executor.run(dag)
         trace["stage"].append({"node": "executor", **etrace})
 

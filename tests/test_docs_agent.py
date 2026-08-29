@@ -73,3 +73,29 @@ def test_parent_company_tokens_also_match():
     That makes Pfizer's filings reachable from a Hospira scope — usually right, since the
     parent is who files, but it is a widening and worth seeing in the trace."""
     assert "pfizer" in _identifying("Hospira, Inc., a Pfizer Company")
+
+
+# ---------------------------------------------------------------- mention-level scoping
+def test_without_a_connection_mention_scoping_is_simply_off(con):
+    """Not an error — the agent still works, it just falls back to name matching. Which is
+    why a missing connection went unnoticed: the branch that needs it was unreachable and
+    nothing failed, the answers were merely about the wrong companies."""
+    r = _FakeRetriever([_hit("c1", "Teva")])
+    out = DocsAgent(r, k=1).run("supply terms", firm_ids=["FIRM-baxter-healthcare"])
+    assert out["trace"].get("scoped_by") != "mentions"
+
+
+def test_with_a_connection_it_scopes_by_who_the_passage_is_about(con):
+    """The whole point of the mention table: Baxter is named in 91 passages and filed none
+    of the documents, so scoping on the filer could never reach it."""
+    from triage.entities import mentions
+    r = _FakeRetriever([_hit("CONTRACT-X#001", "Some Other Filer"), _hit("c2", "Teva")])
+    out = DocsAgent(r, k=2, con=con).run("supply terms",
+                                         firm_ids=["FIRM-baxter-healthcare"])
+    assert out["trace"]["scoped_by"] == "mentions"
+
+
+def test_a_firm_named_in_no_passage_returns_nothing_rather_than_anything(con):
+    r = _FakeRetriever([_hit("c1", "Teva")])
+    out = DocsAgent(r, k=1, con=con).run("supply terms", firm_ids=["FIRM-does-not-exist"])
+    assert out["citations"] == [] and out["trace"]["scope_matched"] is False

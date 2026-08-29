@@ -56,9 +56,16 @@ def render_rows(rows: list[dict], limit: int = 10) -> str:
 
 class Executor:
     def __init__(self, sql_agent, docs_agent, resolve_entities=None,
+                 resolved_ids: list[str] | None = None,
                  max_workers: int = MAX_WORKERS):
         self.sql_agent = sql_agent
         self.docs_agent = docs_agent
+        # Firm ids the linker resolved for THIS question, before any node ran. A document
+        # node with an upstream SQL node gets its scope from that node's rows; one without —
+        # "what does their contract say about breach", routed to documents alone — had no
+        # scope at all and searched the whole corpus, which is the failure mention linking
+        # exists to prevent. The linker already knew the answer; nothing was handing it over.
+        self.resolved_ids = list(resolved_ids or [])
         # The entity linker: question -> [(firm_id, surface)]. Injected rather than imported
         # so this module never becomes a second place where entities get resolved.
         self.resolve_entities = resolve_entities or (lambda q, con: [])
@@ -92,6 +99,10 @@ class Executor:
             # Resolved ids beat names: they scope on who a passage is ABOUT rather than on
             # who filed it, and they need no string matching at all.
             firm_ids += [str(r["firm_id"]) for r in rows if r.get("firm_id")]
+        # An upstream node narrows to the firms IT found; with no upstream, the question's
+        # own resolved entities are the scope.
+        if not firm_ids:
+            firm_ids = list(self.resolved_ids)
         with self._retriever_lock:
             return self.docs_agent.run(node.question, registrants=registrants,
                                        firm_ids=firm_ids or None)

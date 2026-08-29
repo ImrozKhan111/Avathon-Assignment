@@ -182,3 +182,25 @@ def test_render_rows_truncates_and_says_so():
 
 def test_render_rows_handles_the_empty_result():
     assert render_rows([]) == "(no rows)"
+
+
+def test_a_document_node_with_no_upstream_uses_the_questions_own_entities():
+    """"What does their contract say about breach" routes to documents alone, so there are
+    no upstream rows to scope by — and it searched the whole corpus, returning other
+    companies' clauses. The linker had already resolved the firm; nothing handed it over."""
+    docs = _RecordingDocs()
+    ex = Executor(_RecordingSQL(), docs, resolved_ids=["FIRM-hospira-inc"])
+    ex.run(_dag(("terms", "docs", "what does their contract say", [])))
+    _q, _registrants, ids = docs.calls[0]
+    assert ids == ["FIRM-hospira-inc"]
+
+
+def test_an_upstream_node_narrows_the_scope_rather_than_widening_it():
+    """When a node DID run, its firms are the scope — not the conversation's. A ranking that
+    returned Teva must not have Hospira added back because an earlier turn mentioned it."""
+    docs = _RecordingDocs()
+    ex = Executor(_RecordingSQL(rows=[{"firm": "Teva", "firm_id": "FIRM-teva"}]), docs,
+                  resolved_ids=["FIRM-hospira-inc"])
+    ex.run(_dag(("top", "sql", "which firms", []),
+                ("terms", "docs", "their contracts", ["top"])))
+    assert docs.calls[0][2] == ["FIRM-teva"]
