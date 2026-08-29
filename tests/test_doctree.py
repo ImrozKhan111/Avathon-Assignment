@@ -119,10 +119,13 @@ def test_bold_paragraphs_are_headings_because_edgar_has_no_h_tags():
     assert "ARTICLE II SUPPLY" in outline(from_html(HTML))
 
 
-def test_a_table_row_stays_a_row():
+def test_a_table_row_keeps_its_cells_delimited():
+    """`<td>` -> space turns a schedule into an undelimited run of numbers, and nothing
+    downstream can tell which figure belonged to which column — the one thing a table
+    carries that prose does not."""
     from triage.doctree import from_html
     rows = [n.text for n in from_html(HTML) if n.kind == "table"]
-    assert "Vial 10mg $4.50" in rows
+    assert "Vial 10mg | $4.50" in rows
 
 
 def test_section_paths_come_from_the_markup_hierarchy():
@@ -148,3 +151,35 @@ def test_an_empty_markup_parse_falls_back_to_text():
     nodes = parse(sgml)
     assert nodes, "a document with no block tags must still produce nodes"
     assert any("ARTICLE I" in n.text for n in nodes)
+
+
+def test_a_table_is_its_own_chunk_never_packed_with_prose():
+    """Squashing a grid into the sentences around it loses which figure belonged to which
+    column, and makes one chunk answer two different questions — so retrieval matches it for
+    the prose and returns the table, or the reverse."""
+    import sys, os
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data"))
+    from ingest import chunk_document
+    doc = ("<p><b>ARTICLE IV PRICE</b></p>"
+           "<p>The parties agree the following schedule shall apply for the initial term "
+           "of this Agreement and shall be reviewed annually by the joint committee.</p>"
+           "<table><tr><td>Vial 10mg</td><td>$4.50</td></tr>"
+           "<tr><td>Vial 50mg</td><td>$9.10</td></tr></table>"
+           "<p>Prices exclude shipping, duties and any applicable taxes whatsoever.</p>")
+    chunks = chunk_document(doc, "supply_agreement")
+    tables = [c for c in chunks if "|" in c[1]]
+    assert tables, "the table rows should survive as chunks"
+    for _h, body, *_rest in tables:
+        assert "parties agree" not in body and "exclude shipping" not in body
+
+
+def test_a_short_table_row_is_not_dropped_by_the_prose_floor():
+    """The 12-word floor drops prose fragments; a table row is legitimately short, so
+    applying it to tables would discard every one."""
+    import sys, os
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data"))
+    from ingest import chunk_document
+    chunks = chunk_document(
+        "<p><b>SCHEDULE A</b></p><table><tr><td>Vial 10mg</td><td>$4.50</td></tr></table>",
+        "supply_agreement")
+    assert any("Vial 10mg" in c[1] for c in chunks)

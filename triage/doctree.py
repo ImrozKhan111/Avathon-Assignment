@@ -163,8 +163,20 @@ def from_html(markup: str) -> list[Node]:
                               path=[t for _d, t in stack]))
             continue
 
-        kind = "table" if tag == "tr" else "paragraph"
-        nodes.append(Node(kind, text, start, end, path=[t for _d, t in stack]))
+        if tag == "tr":
+            # Cells delimited, not flattened. `<td>` -> space turns a schedule into an
+            # undelimited run of numbers and nothing downstream can tell which figure
+            # belonged to which column — the one thing a table carries that prose does not.
+            cells = [_plain(c) for c in
+                     re.findall(r"(?is)<t[dh][^>]*>(.*?)</t[dh]>", inner)]
+            cells = [c for c in cells if c]
+            if not cells:
+                continue
+            nodes.append(Node("table", " | ".join(cells), start, end,
+                              path=[t for _d, t in stack]))
+            continue
+
+        nodes.append(Node("paragraph", text, start, end, path=[t for _d, t in stack]))
     return nodes
 
 
