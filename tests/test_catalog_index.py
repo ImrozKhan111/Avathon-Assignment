@@ -192,3 +192,80 @@ def test_dense_retrieval_is_a_seam_that_is_off_by_default():
     hybrid = ci.CatalogueIndex(stuff_below=0, embed_fn=fake_embed)
     assert hybrid.rank_hybrid("recalls by classification")
     assert calls, "an embed_fn must actually be consulted"
+
+
+# ---------------------------------------------------------------- coarse stage: subjects
+def test_subjects_narrow_to_the_named_tables_and_their_neighbours():
+    """The coarse half of two-stage retrieval. `firms` comes along unnamed because a plan
+    that groups shortages by firm needs it, and the planner should not have to know that."""
+    idx = CatalogueIndex(stuff_below=0)
+    sl = idx.select("which firms have the most shortages", subjects=["shortages"])
+    assert sl.tables == {"shortages", "firms"}
+
+
+def test_subjects_are_a_list_because_one_node_can_span_several():
+    """A question about shortages AND recalls names both; narrowing to whichever was written
+    first would cost the answer."""
+    idx = CatalogueIndex(stuff_below=0)
+    q = "which firms have the most shortages and how many recalls"
+    both = idx.select(q, subjects=["shortages", "recalls"])
+    assert {"shortages", "recalls"} <= both.tables
+    one = idx.select(q, subjects=["shortages"])
+    assert "recalls" not in one.tables
+    assert len(render(both)) > len(render(one))
+
+
+def test_a_wrong_subject_does_not_starve_the_fine_stage():
+    """Recall over precision, deliberately. A missing column is a refusal and nothing
+    downstream can recover it, so a coarse stage that matches nothing is ignored rather than
+    obeyed — the failure mode of the optimisation must not be worse than not having it."""
+    idx = CatalogueIndex(stuff_below=0)
+    sl = idx.select("which firms have the most shortages", subjects=["chunks"])
+    assert sl.metrics or sl.measure_columns
+
+
+def test_no_subjects_means_do_not_narrow():
+    idx = CatalogueIndex(stuff_below=0)
+    assert idx.select("shortages by dosage form", subjects=[]).tables == \
+        idx.select("shortages by dosage form").tables
+
+
+def test_the_coarse_stage_is_what_makes_a_wide_catalogue_fit(monkeypatch):
+    """The whole point, measured rather than asserted. Today's six tables barely exercise
+    this — at 100 tables and ~1,700 columns the full catalogue is ~23k tokens on EVERY call,
+    and naming the subject cuts it by roughly 80%."""
+    import triage.catalog_index as ci
+    from triage import catalog
+
+    tables = dict(catalog.TABLES)
+    dims, filts, roles = dict(catalog.DIMENSIONS), dict(catalog.FILTERS), dict(catalog.ROLES)
+    fks = list(catalog.FKS)
+    descs = dict(catalog.TABLE_DESC)
+    for i in range(94):
+        t = f"ops_{i:02d}"
+        cols = {f"{t}_id": "text", "firm_id": "text"}
+        cols |= {f"attr_{j}": "text" for j in range(12)}
+        cols |= {f"qty_{j}": "int" for j in range(3)}
+        tables[t] = cols
+        descs[t] = f"operational subject {i}"
+        fks.append({"child": t, "parent": "firms", "on": ("firm_id", "firm_id")})
+        for c, ty in cols.items():
+            roles[f"{t}.{c}"] = ("key" if c.endswith("_id")
+                                 else "additive" if ty == "int" else "categorical")
+        for j in range(6):
+            dims[f"{t}_a{j}"] = f"{t}.attr_{j}"
+            filts[f"{t}_a{j}"] = f"{t}.attr_{j}"
+    monkeypatch.setattr(catalog, "TABLES", tables)
+    monkeypatch.setattr(catalog, "TABLE_DESC", descs)
+    monkeypatch.setattr(catalog, "DIMENSIONS", dims)
+    monkeypatch.setattr(catalog, "FILTERS", filts)
+    monkeypatch.setattr(catalog, "ROLES", roles)
+    monkeypatch.setattr(catalog, "FKS", fks)
+    monkeypatch.setattr(ci, "_PROFILE", {"tables": {}})
+
+    idx = ci.CatalogueIndex(stuff_below=0)
+    assert len(catalog.TABLES) == 100
+    q = "which firms have the most shortages"
+    flat = len(render(idx.select(q)))
+    narrowed = len(render(idx.select(q, subjects=["shortages"])))
+    assert narrowed < flat * 0.4, f"expected a large cut, got {flat} -> {narrowed}"

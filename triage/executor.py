@@ -87,7 +87,8 @@ class Executor:
                     if context:
                         question = (f"{node.question}\n\nAlready established by an earlier "
                                     f"step:\n{context}")
-                return self.sql_agent.run(question, con, resolved=resolved)
+                return self.sql_agent.run(question, con, resolved=resolved,
+                                          subjects=node.subjects)
             finally:
                 con.close()
 

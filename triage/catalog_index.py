@@ -339,7 +339,17 @@ class CatalogueIndex:
                      dimensions=list(catalog.DIMENSIONS), filters=list(catalog.FILTERS),
                      tables=set(catalog.TABLES), stuffed=True)
 
-    def select(self, question: str) -> Slice:
+    def select(self, question: str, subjects: list[str] | None = None) -> Slice:
+        """`subjects` is the coarse stage: table names the planner said this node is about.
+
+        Two-stage retrieval is what makes a wide catalogue tractable — rank tables, then rank
+        columns WITHIN them, rather than one flat ranking over every column in the warehouse.
+        The tables are widened by the join graph before use, because a plan that groups
+        recalls by firm needs `firms` whether or not the planner thought to name it, and they
+        are ignored entirely if they would leave nothing to rank. A coarse stage that can
+        starve the fine stage is worse than no coarse stage: a missing column is a refusal,
+        and unlike a wrong plan there is nothing downstream that can recover it.
+        """
         if len(self.entries) < self.stuff_below:
             # Small catalogue: stuffing cannot drop the answer, and slicing can. Keeping the
             # cheap path exactly as it was means turning this on is not a behaviour change
@@ -347,6 +357,16 @@ class CatalogueIndex:
             return self.full_slice()
 
         ranked = self.rank_hybrid(question)
+        allowed: set[str] = set()
+        if subjects:
+            # Widened by one hop of the join graph before use: a plan that groups recalls by
+            # firm needs `firms` whether or not the planner thought to name it.
+            allowed = set(subjects)
+            for t in list(allowed):
+                allowed |= reachable_tables(t, max_hops=1)
+            narrowed = [(e, sc) for e, sc in ranked if e.table in allowed]
+            if narrowed:                      # never let the coarse stage starve the fine one
+                ranked = narrowed
         if not ranked:
             return self.full_slice()          # nothing matched; better broad than empty
 
@@ -364,6 +384,15 @@ class CatalogueIndex:
             return self.full_slice()
         grain = anchor.grain
         tables = reachable_tables(grain)
+        if subjects:
+            # The coarse stage narrows the fine stage's REACH too, not just its ranking:
+            # otherwise a dimension from a table nobody named still lands in the prompt
+            # because it happens to be joinable. Intersected rather than replaced, so a
+            # subject that cannot be joined to the grain cannot smuggle in an unreachable
+            # column — and never emptied, since a grain with no tables renders nothing.
+            narrowed_tables = tables & allowed
+            if narrowed_tables:
+                tables = narrowed_tables
 
         keep_metrics = [e.name for e in metrics if e.grain == grain]
         dims = [e.name for e, _s in ranked

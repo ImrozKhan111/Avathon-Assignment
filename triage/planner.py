@@ -104,6 +104,23 @@ class PlanNode(BaseModel):
     kind: Literal["sql", "docs"]         # which executor runs it
     question: str                        # self-contained, addressed to that executor
     depends_on: list[str]                # ids whose RESULTS this node needs, not mere order
+    # Which SUBJECTS this node is about — table names, never columns. The coarse half of a
+    # two-stage retrieval: naming the tables first turns the column search from one flat
+    # ranking over everything into a ranking within a handful of tables, which is the step
+    # that makes a thousand columns tractable. It stays inside what the planner already
+    # knows, since `describe_executors` has always listed the subjects by name.
+    #
+    # Recall-oriented on purpose: getting this wrong costs the answer, so the tables named
+    # here are widened by the join graph downstream, and an empty list means "do not narrow".
+    subjects: list[str] = []
+
+    @field_validator("subjects", mode="after")
+    @classmethod
+    def _known_subjects(cls, v: list[str]) -> list[str]:
+        for t in v:
+            if t not in catalog.TABLES:
+                raise ValueError(f"unknown subject {t!r}; valid: {sorted(catalog.TABLES)}")
+        return v
 
     @field_validator("id", "question", mode="after")
     @classmethod

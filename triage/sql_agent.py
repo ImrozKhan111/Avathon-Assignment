@@ -164,7 +164,8 @@ def _index() -> catalog_index.CatalogueIndex:
     return _INDEX
 
 
-def describe_catalogue(question: str | None = None) -> tuple[str, dict]:
+def describe_catalogue(question: str | None = None,
+                       subjects: list[str] | None = None) -> tuple[str, dict]:
     """The column definitions the model is shown, and a trace of how they were chosen.
 
     Below `STUFF_BELOW_ENTRIES` this is the whole catalogue, exactly as before — at 69
@@ -177,8 +178,10 @@ def describe_catalogue(question: str | None = None) -> tuple[str, dict]:
     produces a refusal, not a wrong number. `eval/run_catalog_index.py` measures the recall
     that failure mode depends on.
     """
-    sl = _index().select(question or "")
-    return catalog_index.render(sl), sl.as_trace()
+    sl = _index().select(question or "", subjects=subjects)
+    trace = sl.as_trace()
+    trace["subjects"] = list(subjects or [])
+    return catalog_index.render(sl), trace
 
 
 # The text lives in prompts/agents.yaml — see triage/prompts.py for why, and
@@ -186,9 +189,9 @@ def describe_catalogue(question: str | None = None) -> tuple[str, dict]:
 SYSTEM = prompts.system("sql")
 
 
-def build_user_prompt(question: str, resolved: list[tuple[str, str]] | None = None
-                      ) -> tuple[str, dict]:
-    catalogue, slice_trace = describe_catalogue(question)
+def build_user_prompt(question: str, resolved: list[tuple[str, str]] | None = None,
+                      subjects: list[str] | None = None) -> tuple[str, dict]:
+    catalogue, slice_trace = describe_catalogue(question, subjects)
     parts = [catalogue, f"QUESTION\n{question}"]
     if resolved:
         lines = "\n".join(f'  "{surface}" -> firm_id = {fid}' for fid, surface in resolved)
@@ -314,8 +317,9 @@ class SQLAgent:
         return plan, sql, params, meta
 
     # ---- the model half --------------------------------------------------------
-    def run(self, question: str, con, resolved: list[tuple[str, str]] | None = None) -> dict:
-        user, slice_trace = build_user_prompt(question, resolved)
+    def run(self, question: str, con, resolved: list[tuple[str, str]] | None = None,
+            subjects: list[str] | None = None) -> dict:
+        user, slice_trace = build_user_prompt(question, resolved, subjects)
         trace: dict = {"attempts": [], "catalogue": slice_trace}
         turns = [{"role": "user", "content": user}]
 

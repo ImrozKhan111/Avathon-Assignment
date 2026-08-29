@@ -202,3 +202,40 @@ def test_the_planner_prompt_is_assembled_from_the_yaml_placeholder():
     from triage.planner import SYSTEM, describe_executors
     assert "${executors}" in prompts.load()["planner"]["system"]
     assert describe_executors() in SYSTEM
+
+
+# ---------------------------------------------------------------- subjects: the coarse stage
+def test_a_node_may_name_several_subjects():
+    """One node can legitimately span tables — "shortages and recalls by firm" is one
+    question — so subjects is a list, and narrowing to whichever came first would cost the
+    answer."""
+    from triage.planner import PlanNode
+    n = PlanNode(id="a", kind="sql", question="shortages and recalls by firm",
+                 depends_on=[], subjects=["shortages", "recalls"])
+    assert n.subjects == ["shortages", "recalls"]
+
+
+def test_subjects_must_be_real_tables():
+    """Closed over the catalogue like every other name the models emit — an invented subject
+    is a validation error, not a silently ignored field."""
+    import pytest
+    from pydantic import ValidationError
+    from triage.planner import PlanNode
+    with pytest.raises(ValidationError):
+        PlanNode(id="a", kind="sql", question="q", depends_on=[], subjects=["invoices"])
+
+
+def test_subjects_default_to_empty_which_means_do_not_narrow():
+    """A planner that is unsure must be able to say so. Empty is the safe answer, because a
+    subject left out is a column the executor may never see."""
+    from triage.planner import PlanNode
+    assert PlanNode(id="a", kind="sql", question="q", depends_on=[]).subjects == []
+
+
+def test_the_planner_prompt_asks_for_subjects_but_not_columns():
+    """The planner has always been shown table subjects; naming them is inside what it already
+    knows. Column definitions are not, and letting them in would start it writing plans."""
+    from triage import prompts
+    s = prompts.system("planner")
+    assert "SUBJECTS" in s
+    assert "Tables, never columns" in s

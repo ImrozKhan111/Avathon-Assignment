@@ -30,15 +30,17 @@ class _RecordingSQL:
         self.seen: list[str] = []
         self.active = 0
         self.max_concurrent = 0
+        self.subjects_seen: list[list[str]] = []
         self._lock = threading.Lock()
 
-    def run(self, question, con, resolved=None):
+    def run(self, question, con, resolved=None, subjects=None):
         with self._lock:
             self.active += 1
             self.max_concurrent = max(self.max_concurrent, self.active)
         try:
             time.sleep(self.delay)
             self.seen.append(question)
+            self.subjects_seen.append(list(subjects or []))
             if any(f in question for f in self.fail_on):
                 raise SemanticError("refused by a semantic check")
             return {"kind": "sql", "rows": self.rows, "plan": None, "sql": "SELECT 1",

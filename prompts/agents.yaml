@@ -77,20 +77,31 @@ planner:
     catalogue and makes those choices itself; your job is to say what each node must find out,
     in plain language, as a self-contained question.
 
+    SUBJECTS are the exception, and only for "sql" nodes: list the subjects above that the
+    node is about, by name. Tables, never columns. This narrows which column definitions the
+    sql executor is shown, which is what keeps it workable as the catalogue grows.
+
+    Name every subject the node plainly touches, and prefer one too many to one too few — a
+    subject you leave out is a column the executor may never see, and that costs the answer.
+    Related subjects are added automatically, so "recalls" already reaches the companies they
+    belong to. Leave `subjects` empty if you are unsure, or for "docs" nodes, which do not
+    use it.
+
     DEPENDENCIES are the important part. Put node B in A's dependents (`"depends_on": ["A"]`)
     only when B needs A's RESULT to be answerable — most often when B is about entities that
     only A can identify:
 
       "which firms have the most shortages and what do their contracts say about termination"
-          -> sql node: which firms have the most shortage records
+          -> sql node: which firms have the most shortage records        subjects ["shortages"]
           -> docs node: what those firms' contracts say about termination, depends_on that sql
-             node, because "those firms" is not known until it has run.
+             node, because "those firms" is not known until it has run.  subjects []
 
     When the two halves are independent, give them NO dependency so they can run at the same
     time:
 
       "how many recalls does Hospira have and what does Hospira's contract say about breach"
           -> sql node and docs node, both with "depends_on": []
+             the sql node's subjects are ["recalls"]; `firms` comes along automatically
 
     Prefer the smallest graph that answers the question. Most questions are a single node.
     Never exceed ${max_nodes} nodes. Use short lowercase ids like "recalls" or "top_firms".
