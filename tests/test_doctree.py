@@ -136,3 +136,15 @@ def test_parse_picks_the_right_reader():
     from triage.doctree import parse
     assert any(n.kind == "table" for n in parse(HTML))       # markup detected
     assert all(n.kind != "table" for n in parse(DOC))        # plain text
+
+
+def test_an_empty_markup_parse_falls_back_to_text():
+    """Detection is a heuristic; the result is the truth. Two EDGAR exhibits are plain text
+    wrapped in SGML, and a <TABLE> marker in the header was enough to call them HTML — the
+    markup reader then found no blocks and silently dropped a 14,500-word contract."""
+    from triage.doctree import parse
+    sgml = "<DOCUMENT>\n<TYPE>EX-10.34\n<TABLE>\n<TEXT>\n\nARTICLE I DEFINITIONS\n\n" \
+           "The parties agree as follows, and this paragraph is long enough to survive.\n"
+    nodes = parse(sgml)
+    assert nodes, "a document with no block tags must still produce nodes"
+    assert any("ARTICLE I" in n.text for n in nodes)

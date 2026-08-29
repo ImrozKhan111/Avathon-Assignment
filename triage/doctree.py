@@ -169,10 +169,21 @@ def from_html(markup: str) -> list[Node]:
 
 
 def parse(source: str, is_html: bool | None = None) -> list[Node]:
-    """Read whichever form is available. Markup is preferred; text is the fallback."""
+    """Read whichever form the document is in. Markup is preferred; text is the fallback.
+
+    Detection is a heuristic and the RESULT is the truth, so an empty parse falls back rather
+    than trusting the guess. Two EDGAR exhibits are plain text wrapped in SGML — no block
+    tags at all — and a `<TABLE>` marker in the header was enough to call them HTML. The
+    markup reader then found no blocks and returned nothing, silently dropping a 14,500-word
+    contract and a 10,690-word one from the corpus.
+    """
     if is_html is None:
         is_html = bool(re.search(r"(?i)<(p|div|table|h[1-6]|body|html)\b", source[:4000]))
-    return from_html(source) if is_html else from_text(source)
+    if is_html:
+        nodes = from_html(source)
+        if nodes:
+            return nodes
+    return from_text(source)
 
 
 def blocks(nodes: list[Node]) -> list[Node]:
