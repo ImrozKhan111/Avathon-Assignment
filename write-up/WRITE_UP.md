@@ -7,7 +7,7 @@
 Supplier due diligence asks two questions: which suppliers are failing and how badly, and then,
 for the one that matters, has the company disclosed anything about it itself?
 
-The first is answerable from FDA records, current to August 2026. A **shortage** is a
+The first is answerable from FDA records — a snapshot pulled on 27 August 2026, recalls reaching back to 2006 and shortages to 2012, both running to that month. A **shortage** is a
 manufacturer telling the FDA it cannot supply a drug — 1,624 of them, each carrying why
 (demand rose, manufacturing failed, the product was discontinued), whether the drug is
 unavailable outright or merely limited, and its therapeutic area. A **recall** is a product
