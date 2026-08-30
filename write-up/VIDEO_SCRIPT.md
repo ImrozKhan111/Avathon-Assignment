@@ -76,13 +76,17 @@ below it. Then the browser for the live beat, then back to the PDF for decision 
 >
 > **One. LangGraph, but I kept the validation out of it.** Most of the pipeline is fixed. Gate,
 > linker, planner, synthesizer. What the model writes is the middle: how many SQL nodes and doc
-> nodes the question needs, and which wait for which. You don't know that until the planner
-> comes back, so I needed something that fires off a wave decided at runtime. That's Send.
+> nodes a question needs, and which wait for which. You don't know that until the planner comes
+> back, so I needed something that fires off a wave decided at runtime.
 >
 > What I didn't hand over is the checking. A graph written by a model is untrusted input, so a
-> typed schema throws out cycles and dangling edges before anything runs. CrewAI and AutoGen I
-> ruled out differently: they treat agents as peers in a conversation, and free-form agent chat
-> is the thing I wanted to make impossible.
+> typed schema throws out cycles and dangling edges before anything runs.
+>
+> CrewAI and AutoGen I ruled out for a different reason. In both of those, agents talk to each
+> other in plain English. One writes a paragraph, the next one reads it and writes another. And
+> nothing in the middle gets checked, because you can't validate a paragraph. Here every message
+> between agents is a typed object with a schema, like the ones on screen. A bad one gets
+> rejected instead of interpreted.
 >
 > **Two. Progressive disclosure.** The one I said I'd come back to, and it's what decides where
 > the agents split. Every agent only sees what it needs for the decision it's making.
@@ -133,8 +137,7 @@ the agent that stopped.
 > "I can't do this" is to hand back the nearest query that happens to run. That's where
 > confident wrong numbers come from.
 >
-> And there's a caveat on all of this. Nine questions is a small eval. It tells you the
-> direction, not the size.
+> And a caveat on all of it. These are small evals. They tell you the direction, not the size.
 
 ## 4:30–5:00 · What I'd do with more time
 
@@ -143,7 +146,7 @@ the previous section. Scroll down rather than switching windows.
 
 > Here's the honest version. Six companies file these disclosures, against 1,440 firms in the
 > tables. So the cross-source half rests on very few companies. There's a command that prints
-> that as queries. Run it before you believe any framing of mine, including this one.
+> that as queries — run it before you believe any framing of mine, including this one.
 >
 > Two things I'd do next. The entity graph links companies well and almost nothing else. Drugs
 > link at four out of fifty-seven, because filings write brand names and the tables hold
