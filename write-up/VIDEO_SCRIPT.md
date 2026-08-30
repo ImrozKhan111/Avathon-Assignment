@@ -43,14 +43,19 @@ hold it. Do not walk through the diagram.
 > Those live in completely different data. The first one's structured. Seventeen thousand
 > recalls, sixteen hundred shortages, fourteen hundred firms, in a database. The second one
 > isn't. That's the company writing about itself. Pfizer's 10-K lists recalls and supply
-> disruptions as manufacturing risks. And the only thing tying the two together is a company
-> name, spelled differently in each.
+> disruptions as manufacturing risks. And the only thing tying them together is a company name,
+> spelled differently in each.
 >
-> So why agents. It's not a prediction problem. The answer's already in the data, you just have
-> to go and get it. And it's not one big prompt either, because the order matters. You don't
-> know whose filings to search until the query's told you which firms are failing. A system that
-> can't handle that runs both halves at once, and tells you something confident about the wrong
-> companies.
+> So why agents. There were two obvious alternatives and I want to say why I didn't take
+> either.
+>
+> A machine learning model is the wrong tool, because nobody's predicting anything here. Ask how
+> many recalls Endo had last year, and that number is already sitting in the FDA records. You
+> just have to go and count it.
+>
+> And a single big prompt fails on the order. You don't know whose filings to search until the
+> query has told you which firms are failing. A system that can't represent that runs both
+> halves at once, and tells you something confident about the wrong companies.
 
 ## 1:00–3:00 · Key decisions, and what I ruled out
 
@@ -99,10 +104,8 @@ the page. Then the browser once more for the refusal.
 
 > Nine eval suites. Linker, 29 out of 29. Document retrieval, 18 out of 18. Catalogue
 > retrieval, 74 out of 74. And 7 out of 7 on questions that describe a column without naming it.
-> 459 unit tests.
->
-> The ones that make live model calls only run when I run them. Which is exactly where a
-> regression would hide.
+> 459 unit tests. The ones that make live model calls only run when I run them, and that's
+> exactly where a regression would hide.
 >
 > Two things the evals caught that reading the code didn't.
 >
