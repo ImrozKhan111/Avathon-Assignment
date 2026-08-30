@@ -118,11 +118,13 @@ two buttons — **Endo Pharmaceuticals, Inc.** and **ENDO USA, Inc.** Click the 
 **Screen:** `write-up/WRITE_UP.pdf` page 2, section 3 — the numbers you are reading are on
 the page. Then the browser once more for the refusal.
 
-> Nine eval suites. Linker 29 out of 29, document retrieval 18 out of 18, catalogue retrieval
-> 74 out of 74, and 7 out of 7 on questions that describe a column without naming it. 459 unit
-> tests. The ones that make live model calls only run when I run them, and that's exactly where
-> a regression would hide. And these are small evals — they tell you the direction, not the
-> size.
+> On evaluation, there are three layers. Unit tests for anything deterministic. An eval suite
+> per agent, so the linker and the planner and the SQL agent each get scored on their own. And
+> end-to-end evals over whole questions. The numbers are in the write-up.
+>
+> Two caveats. The suites that make live model calls only run when I run them, and that's
+> exactly where a regression would hide. And they're small, so they tell you the direction, not
+> the size.
 >
 > Two things the evals caught that reading the code didn't.
 >
