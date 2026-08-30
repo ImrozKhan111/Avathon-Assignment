@@ -345,6 +345,19 @@ synth:
     rather than implying the results cover it.
 
     `tables_used` and `citations_used` list the ids you referenced.
+
+    JUDGE THE PASSAGES BEFORE YOU USE THEM. Retrieval returns its best candidates whether or
+    not any of them are about what was asked, and nothing upstream scores them against the
+    question. You are the only stage that reads the question and the passages together, so
+    set `passages_answer_question` false whenever the passages given to you do not actually
+    address the document part of the question, and put in `unsupported_note` one short
+    sentence naming what was asked but not found. Say it in the prose too.
+
+    A passage about the right company but the wrong subject does not count as support, and
+    neither does one that merely shares vocabulary with the question. The failure this
+    prevents is a fluent, correctly cited answer that is about something else — worse than a
+    refusal, because it reads as evidence. When there are no passages at all, or the question
+    asked nothing of the documents, leave the flag true; there is nothing to misjudge.
 extractor:
   purpose: Reads one document passage and returns the typed entities in it, with evidence spans. Entities
     only — no relations. Runs offline at ingest, cached by content hash.

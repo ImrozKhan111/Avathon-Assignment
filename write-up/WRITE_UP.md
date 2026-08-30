@@ -101,13 +101,14 @@ being true.
 - **No identity** No RBAC, ABAC or RLS or any other form of access control is established. App is designed to add these in the query plan and retrieval flows if required.
 - **Regression testing.** Evaluation runs do not persist as a result, nothing measures
   latency, and neither the cases nor the checks carry a version.
-- **Retrieval that returns the wrong passages is still undetected** — an empty result now says
-  so, a mistaken one reads as supported. A cross-encoder is wired, measured and ships **off**:
-  nothing at k=5, since reordering a shortlist cannot reach a passage that never made it. A
-  relevance floor was the other half and the numbers killed it — relevant passages and
-  unanswerable questions score in overlapping ranges. What is left is a relevance field the
-  document agent fills the way the SQL agent fills `answerable`. Entity linking stops at
-  companies: ORG 41 of 124, DRUG 4 of 57 — filings write brands, the tables hold molecules.
+- **Off-subject retrieval is declared, not prevented.** RRF ranks and a cross-encoder scores;
+  neither can abstain, so retrieval always returns its best k. The synthesizer sets
+  `passages_answer_question`, and a false answer appends a caveat deterministically — it is
+  the only stage holding question and passages together, and it costs no extra call. The
+  passages are still wrong; the answer now says so. A cross-encoder is wired and ships **off**
+  (nothing at k=5), and a relevance floor was measured and rejected — relevant passages and
+  unanswerable questions score in overlapping ranges. Entity linking stops at companies: ORG
+  41 of 124, DRUG 4 of 57 — filings write brands, the tables hold molecules.
 - **Structured logs, no monitoring**, and an unversioned catalogue: latency, tokens and
   outcome are emitted per call but nothing aggregates them, and renaming a metric silently
   invalidates stored plans.

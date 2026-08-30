@@ -46,6 +46,13 @@ class Answer(BaseModel):
     answer: str          # prose; {{table:node_id}} for results, [chunk_id] for sources
     tables_used: list[str]
     citations_used: list[str]
+    # The relevance judgement, made where the question and the passages are both in view.
+    # Retrieval hands over its best candidates whether or not any of them are about what was
+    # asked; RRF ranks and a cross-encoder scores, but neither can abstain. This is the
+    # document side of the SQL agent's `answerable`: the one place the system can notice that
+    # the passages are off-subject, said in a typed field rather than left to prose.
+    passages_answer_question: bool = True
+    unsupported_note: str = ""
 
 
 SCHEMA = json_schema_for(Answer)
@@ -232,6 +239,35 @@ def partial_year_caveat(con, tables: dict) -> str:
             f"and is not comparable with the full years beside it.")
 
 
+def unsupported_passages_caveat(citations: list[dict], parsed) -> str:
+    """A note when the passages retrieved did not address what was asked.
+
+    THE DEFECT THIS FIXES. Retrieval always returns its best k, relevant or not. RRF ranks
+    and a cross-encoder scores, but neither can say "none of these are about the question" —
+    both are ordering functions with no abstention. So a document node could come back full
+    of passages about the right company and the wrong subject, and the answer would cite them
+    correctly and read as evidence. That is worse than a refusal, and worse than the empty
+    case, which at least announces itself.
+
+    WHY THE SYNTHESIZER. It is the only stage holding the question and the passages at the
+    same time, and it must already decide what the passages say in order to write anything.
+    Asking it for that judgement in a typed field costs no extra call and no extra model —
+    it is the document side of the SQL agent's `answerable`.
+
+    WHAT THIS IS NOT. It is not a model grading its own prose. The flag is set from the
+    EVIDENCE, before the prose exists, and it is acted on here deterministically rather than
+    left as a sentence the same model might soften. If the flag were about the answer's
+    quality it would be the judge-marks-own-homework problem; it is about the inputs.
+    """
+    if not citations or getattr(parsed, "passages_answer_question", True):
+        return ""
+    note = (getattr(parsed, "unsupported_note", "") or "").strip()
+    detail = f" — {note.rstrip('.')}." if note else "."
+    return (f"\n\nOn the document side: the passages retrieved do not answer what was asked"
+            f"{detail} They are cited above because they were what the search returned, not "
+            f"because they support the question; treat that part as unanswered.")
+
+
 def empty_node_caveat(found_nothing: list[dict] | None) -> str:
     """A note naming the part of the question nothing was found for.
 
@@ -328,11 +364,14 @@ class Synthesizer:
 
         # Appended after substitution, so it cannot be reworded, dropped or contradicted by
         # the model that wrote the prose above it.
-        # This one needs no connection: it is a fact about what the executors returned.
-        note = empty_node_caveat(found_nothing)
-        if note:
-            text += note
-            report["empty_node_caveat"] = True
+        # Neither needs a connection: both are facts about what this run retrieved.
+        for name, note in (("empty_node_caveat", empty_node_caveat(found_nothing)),
+                           ("unsupported_passages_caveat",
+                            unsupported_passages_caveat(citations, parsed))):
+            if note:
+                text += note
+                report[name] = True
+        report["passages_answer_question"] = parsed.passages_answer_question
         if con is not None:
             for name, note in (("temporal_caveat", temporal_caveat(con, tables, citations)),
                                ("partial_year_caveat", partial_year_caveat(con, tables)),
