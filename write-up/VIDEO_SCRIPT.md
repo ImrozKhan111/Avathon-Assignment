@@ -45,8 +45,9 @@ hold it. Do not walk through the diagram.
 > picked the supply chain scenario.
 >
 > So, picture a supply risk analyst. Works at a hospital group, or a drug distributor. Their job
-> is deciding whether to keep buying from a supplier. Right now that means three websites. FDA's
-> shortage list, FDA's recall database, and the company's own annual report. Nothing joins them.
+> is deciding whether to keep buying from a supplier. To answer that they need three separate
+> data sources. FDA shortage records, FDA recall records, and the company's own filings. Three
+> different formats, and nothing joins them.
 >
 > What I've built for them is a chatbot. That's it on screen. They type a question about a
 > supplier in plain English, and it finds the answer across all three.
