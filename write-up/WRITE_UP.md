@@ -42,22 +42,15 @@ find, so they come from the markup: the HTML is parsed into sections and blocks,
 is packed from whole blocks within one section, carrying its heading path and offsets.
 Fixed-size splitting cuts mid-clause, and a passage spanning two obligations answers neither.
 
-**Retrieval: BM25 and sentence embeddings, no vector database.** Sparse is SQLite FTS5; dense
-is `all-MiniLM-L6-v2`; the two fuse with reciprocal rank fusion, which uses rank order only and
-so avoids normalising BM25 magnitudes against cosine similarity. FAISS, Chroma and pgvector
-were rejected on corpus size — 924 chunks do not need an ANN index, and a 924×384 matmul is
-microseconds. The dense half was originally TF-IDF into a truncated SVD, chosen to keep the
-build model-free, and it was replaced once measured. On six questions phrased without the
-vocabulary of the section that answers them, with the documents' own headings as ground truth:
-
-    recall@5    bm25 1/6    lsa 0/6    embeddings 2/6    bm25+lsa 1/6    bm25+embeddings 3/6
-
-LSA scores zero, and fusing it with BM25 was worse than BM25 alone at k=10 — it displaced good
-candidates with noise. The failure is structural, not tuning: LSA learns co-occurrence from
-924 chunks and cannot learn that "can the buyer end the deal early" means a termination
-clause. The dependency is paid for where it is cheapest: vectors are built by `python -m
-data.embed` and committed at 0.65 MB, so only the query needs the model, and `data.build`
-never imports it.
+**Retrieval: BM25 and sentence embeddings, no vector database.** Sparse is SQLite FTS5, dense
+is `all-MiniLM-L6-v2`, fused by reciprocal rank fusion — rank order only, so BM25 magnitudes
+never have to be normalised against cosine similarity. An ANN index would be premature at 924
+chunks. The dense half was TF-IDF into a truncated SVD until it was measured against
+paraphrases that avoid the vocabulary of the section answering them, scored on the documents'
+own headings: `bm25+embeddings 3/6` against `bm25+lsa 1/6`, where fusing LSA was worse than
+BM25 alone. It is structural, not tuning — 924 chunks cannot teach a co-occurrence model that
+"can the buyer end the deal early" means a termination clause. Chunk vectors are computed at
+build time and committed, so only the query needs the model.
 
 **Orchestration on LangGraph.** `Send` with a dispatcher loop runs a dependency chain of any depth and SQLite checkpointer resumes a paused clarification across a process restart. CrewAI and AutoGen were
 rejected: both model agents as conversational peers, and free-form inter-agent chat is the failure mode this design makes structurally impossible.
