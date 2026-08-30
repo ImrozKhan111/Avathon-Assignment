@@ -102,8 +102,12 @@ being true.
 - **Regression testing.** Evaluation runs do not persist as a result, nothing measures
   latency, and neither the cases nor the checks carry a version.
 - **Retrieval stops at fusion; entity linking stops at companies.** RRF is rank fusion, not
-  reranking. ORG links 41 of 124 entities; DRUG links 4 of 57, because filings write brand
-  names and the tables hold molecules.
+  reranking: nothing scores a fused passage against the question, so retrieval that returns
+  the *wrong* passages rather than none goes undetected. An empty result now says so
+  explicitly; a mistaken one still reads as supported. A cross-encoder over the top ~50, or a
+  relevance field the document agent must fill the way the SQL agent fills `answerable`,
+  is the next thing I would build. ORG links 41 of 124 entities; DRUG links 4 of 57, because
+  filings write brand names and the tables hold molecules.
 - **Structured logs, no monitoring**, and an unversioned catalogue: latency, tokens and
   outcome are emitted per call but nothing aggregates them, and renaming a metric silently
   invalidates stored plans.
