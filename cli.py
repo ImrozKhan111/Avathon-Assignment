@@ -145,27 +145,61 @@ def _build_executor(k: int, resolution, qid: str = "-"):
     return make
 
 
+def _option_named_outright(reply: str, options: list[dict]) -> int | None:
+    """The index of the option this reply simply NAMES, or None if it does not name exactly
+    one. Deterministic, and consulted before the gate's judgement.
+
+    WHY THIS EXISTS. Clicking a button in the UI sends the option's name back as the next
+    turn. That is not a question needing classification, and routing it through a model
+    meant the button worked almost always — which is worse than never, because the failure
+    is invisible until it happens in front of someone. Observed live: "Abbott Laboratories"
+    was classified as a new question, re-entered the linker as a fresh surface, and came
+    back asking again with a WIDER list (International Laboratories, Mylan Lab) because
+    "laboratories" now matched on its own.
+
+    The reply must be nothing BUT the option's name — every word it contains has to appear
+    in that option. "Abbott Laboratories" chooses; "what about Abbott Laboratories'
+    shortages" carries words the option does not have, so it stays a question for the gate.
+    And a reply matching several options chooses none: "Abbott" is a subset of both Abbotts,
+    which is the ambiguity we asked about in the first place.
+    """
+    words = set(re.findall(r"[a-z0-9]+", (reply or "").lower()))
+    if not words:
+        return None
+    hits = [i for i, o in enumerate(options)
+            if words <= set(re.findall(r"[a-z0-9]+", (o.get("name") or "").lower()))]
+    return hits[0] if len(hits) == 1 else None
+
+
 def _apply_clarification_answer(session, gated):
     """The user's choice, applied — or None if this turn is not an answer.
 
-    The matching rule lives in `conversation.reply_matches_option`, which is also where the
-    graph enforces it: one definition, so the suspended path and this one cannot disagree
-    about whether a reply named the option it claims.
+    Two ways in. A reply that names exactly one option is applied deterministically, because
+    a choice we rendered as a button should not depend on a model call. Anything else — "the
+    first one", "2", "the compounding pharmacy" — is the gate's to classify, and the matching
+    rule then lives in `conversation.reply_matches_option`, which is also where the graph
+    enforces it: one definition, so the suspended path and this one cannot disagree about
+    whether a reply named the option it claims.
     """
-    if session is None or not gated.answers_clarification:
+    if session is None:
         return None
     turn = session.open_clarification()
     if turn is None or not turn.pending:
         return None
     options = turn.pending.get("options") or []
-    i = gated.chosen_option - 1
-    if not (0 <= i < len(options)):
-        # The gate said this was an answer and then named an option that does not exist.
-        # Falling through to the linker re-asks, which is the right failure: picking one
-        # anyway would attribute the answer to a firm nobody chose.
-        return None
-    if not reply_matches_option(gated.original, options, i):
-        return None
+
+    i = _option_named_outright(gated.original, options)
+    if i is None:
+        if not gated.answers_clarification:
+            return None
+        i = gated.chosen_option - 1
+        if not (0 <= i < len(options)):
+            # The gate said this was an answer and then named an option that does not exist.
+            # Falling through to the linker re-asks, which is the right failure: picking one
+            # anyway would attribute the answer to a firm nobody chose.
+            return None
+        if not reply_matches_option(gated.original, options, i):
+            return None
     return linker.Resolution.chosen(turn.pending.get("surface", ""),
                                     options[i]["firm_id"], options[i]["name"])
 

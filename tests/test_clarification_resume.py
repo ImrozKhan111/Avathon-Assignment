@@ -78,3 +78,47 @@ def test_the_gate_carries_the_decision_to_the_caller():
                    answers_clarification=True, chosen_option=1)
     assert g.as_trace()["answers_clarification"] is True
     assert g.as_trace()["chosen_option"] == 1
+
+
+# ---------------------------------------------------------------- clicking a button
+# Found live, in the UI, on the first question of a demo: offered "Abbott Laboratories" and
+# "Abbott's Compounding Pharmacy", clicking the first sent "Abbott Laboratories" back — and
+# the gate classified it as a NEW question. It re-entered the linker as a fresh surface, and
+# "laboratories" then matched on its own, so the system asked AGAIN with a wider list:
+# International Laboratories, Medical Products Laboratories, Mylan Lab. The user is offered
+# firms they never asked about, in answer to a choice they already made.
+#
+# The gate is stable on that input when re-run, which is the point: it was right almost every
+# time, and "almost" is invisible until it happens in front of someone. A choice rendered as
+# a button is not a question needing classification, so it no longer depends on a model call.
+from cli import _option_named_outright
+
+
+def test_a_reply_that_is_exactly_one_option_needs_no_model():
+    assert _option_named_outright("Abbott Laboratories", OPTIONS) == 0
+    assert _option_named_outright("Abbott's Compounding Pharmacy, Inc.", OPTIONS) == 1
+
+
+def test_case_and_punctuation_do_not_matter():
+    assert _option_named_outright("abbott laboratories", OPTIONS) == 0
+
+
+def test_a_reply_matching_BOTH_options_chooses_neither():
+    """"Abbott" is a subset of both names — which is the ambiguity we asked about. Picking
+    the first would answer the question the clarification exists to avoid."""
+    assert _option_named_outright("Abbott", OPTIONS) is None
+
+
+def test_a_question_that_merely_CONTAINS_an_option_is_left_to_the_gate():
+    """The reply has to be nothing but the name. "What about Abbott Laboratories' shortages"
+    is a new question that happens to name a firm, and treating it as a click would answer
+    about recalls instead — silently substituting our question for theirs."""
+    assert _option_named_outright(
+        "what about Abbott Laboratories' shortages", OPTIONS) is None
+
+
+def test_positional_replies_still_go_through_the_gate():
+    """They name no option, so there is nothing deterministic to match. "The first one" is
+    exactly what the gate's classification is for."""
+    for reply in ("the first one", "1", "the second please", ""):
+        assert _option_named_outright(reply, OPTIONS) is None
