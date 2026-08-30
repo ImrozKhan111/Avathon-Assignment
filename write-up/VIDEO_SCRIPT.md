@@ -111,8 +111,7 @@ two buttons — **Endo Pharmaceuticals, Inc.** and **ENDO USA, Inc.** Click the 
 > downstream would catch that it was the wrong company.
 >
 > So the linker stops and asks. That's the human-in-the-loop checkpoint, and it sits here
-> because this is the one failure the system can't spot by itself. The click goes back through
-> the guardrail as a fresh turn, so "never mind, show me shortages" works too.
+> because this is the one failure the system can't spot by itself.
 
 ## 3:00–4:30 · Results, and what didn't work
 
