@@ -7,10 +7,21 @@
 Supplier due diligence asks two questions: which suppliers are failing and how badly, and then,
 for the one that matters, has the company disclosed anything about it itself?
 
-The first is answerable from FDA records (structured data) — 17,897 recalls, 1,624 shortages, 1,440 resolved
-firms, current to August 2026. The second needs the company's own words, and 53 of 207
-risk-factor passages carry them: Pfizer's 10-K lists "recalls, supply disruptions or
-shortages" among its manufacturing risks (unstructured data).
+The first is answerable from FDA records, current to August 2026. A **shortage** is a
+manufacturer telling the FDA it cannot supply a drug — 1,624 of them, each carrying why
+(demand rose, manufacturing failed, the product was discontinued), whether the drug is
+unavailable outright or merely limited, and its therapeutic area. A **recall** is a product
+already on the market being pulled back — 17,897, graded by how much harm the defect could
+do: Class I means a reasonable probability of serious injury or death, Class III is unlikely
+to cause any. 1,739 are Class I, and almost all recalls are the firm's own decision rather
+than FDA-mandated. Both resolve to 1,440 firms.
+
+The second needs the company's own words, and both document types are filed publicly with
+the SEC. Fourteen are **supply agreements** — the contract between a manufacturer and its
+buyer, which is where the obligations sit: exclusivity, notice periods, remedies for late or
+failed delivery, termination. Six are **Item 1A risk factors** from annual reports, a
+company's own account of what could go wrong; 53 of 207 such passages concern supply, and
+Pfizer's lists "recalls, supply disruptions or shortages" among its manufacturing risks.
 
 **Why agentic rather than one prompt or a classical model.** A classical model is the wrong
 shape — this is retrieval and aggregation over data that already holds the answer, not
@@ -77,10 +88,10 @@ Against Haiku 4.5: planner **60/60**, SQL agent **55/55**, gate **34/39**. 432 u
 ## 4. Production & limitations
 
 - **Coverage** Both halves describe the same firms in the
-  same period, but only tens of firms and 16 places carry enough of both to support a cross-source question.
-- **No identity** No RBAC, ABAC or RLS or any other form of access control is established. App is designed to add these in query plan, retriaval flows if required.
+  same period, but only a few firms carry enough of both to support a cross-source question.
+- **No identity** No RBAC, ABAC or RLS or any other form of access control is established. App is designed to add these in the query plan and retrieval flows if required.
 - **Regression testing.** Evaluation runs do not persist as a result, nothing measures
-  latency, Neither the cases nor the checks carry a version.
+  latency, and neither the cases nor the checks carry a version.
 - **Retrieval stops at fusion; entity linking stops at companies.** RRF is rank fusion, not
   reranking. ORG links 312 of 1,398 mentions; DRUG links 8 of 251, because documents write
   brand names and the tables hold molecules.
