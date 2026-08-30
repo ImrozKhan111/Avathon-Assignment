@@ -127,9 +127,12 @@ the page. Then the browser once more for the refusal.
 >
 > Two things the evals caught that reading the code didn't.
 >
-> **Fan-out.** I counted firms grouped by a shortages column and got 1,624. There are 1,440.
-> Hospira was counted once for every shortage it had. Right ballpark, no error, and invisible
-> unless you already know the number. It's refused now.
+> **Fan-out.** Count firms grouped by something in the shortages table and you get 1,624. There
+> are 1,440. Hospira has 195 shortages, so it gets counted 195 times. Right ballpark, no error
+> raised, and invisible unless you already know the number.
+>
+> There's a check on the joins that catches that plan now. And it doesn't just refuse — it
+> hands back the measure that does answer it, so the question still gets a right answer.
 >
 > The second is what happens when the data's got nothing to give you.
 
