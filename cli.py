@@ -317,6 +317,12 @@ def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
         tables: dict[str, list[dict]] = {}
         citations: list[dict] = []
         plans: list[tuple[str, dict]] = []
+        # Nodes that RAN and found nothing. Not failures — the query was valid and the answer
+        # was genuinely empty — so they appear in no failure map, and synthesis used to be
+        # handed one half of a question with no sign the other half came back empty. The
+        # replan above already gets one attempt at fixing it; this is what happens when that
+        # attempt does not, and the answer has to say so rather than quietly cover half.
+        found_nothing: list[dict] = []
         for node in dag.nodes:
             r = results.get(node.id)
             if r is None:
@@ -326,6 +332,9 @@ def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
                 plans.append((node.id, r["plan"].model_dump(mode="json")))
             else:
                 citations += r["citations"]
+            if not (r.get("rows") if r["kind"] == "sql" else r.get("citations")):
+                found_nothing.append({"id": node.id, "kind": node.kind,
+                                      "question": node.question})
 
         if not tables and not citations:
             fail = etrace["failures"]
@@ -351,7 +360,7 @@ def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
         # from executor state, so no number in the answer has passed through a model.
         synth = Synthesizer(Claude(node="synth", trace_id=qid)).run(
             gated.question, tables, citations, etrace["failures"], con=con,
-            resolved=resolution.resolved())
+            resolved=resolution.resolved(), found_nothing=found_nothing)
         trace["stage"].append({"node": "synthesizer", **synth["trace"]})
 
         out = {"ok": True, "answer": synth["answer"], "tables": tables,

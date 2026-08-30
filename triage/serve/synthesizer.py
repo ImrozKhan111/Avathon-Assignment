@@ -82,7 +82,8 @@ def render_table(rows: list[dict], limit: int = MAX_ROWS_SHOWN) -> str:
 
 
 def build_user_prompt(question: str, tables: dict[str, list[dict]],
-                      citations: list[dict], failures: dict | None = None) -> str:
+                      citations: list[dict], failures: dict | None = None,
+                      found_nothing: list[dict] | None = None) -> str:
     parts = [f"QUESTION\n{question}"]
     if tables:
         blocks = []
@@ -100,6 +101,14 @@ def build_user_prompt(question: str, tables: dict[str, list[dict]],
         parts.append("NOT ANSWERED — say so plainly, do not imply the results cover it\n"
                      + "\n".join(f"  {nid}: {f.get('message', '')}"
                                  for nid, f in failures.items()))
+    if found_nothing:
+        # A node that RAN and found nothing is not a failure and never appears above. Left
+        # unsaid, an answer built on the half that did return something reads as though both
+        # halves agreed — the quietest way to be wrong about what was checked.
+        parts.append(
+            "SEARCHED AND FOUND NOTHING — this part of the question is UNANSWERED. Say so "
+            "explicitly; do not let the rest of the answer imply it was covered\n"
+            + "\n".join(f"  {n['id']} ({n['kind']}): {n['question']}" for n in found_nothing))
     if not tables and not citations:
         parts.append("NOTHING WAS RETRIEVED. Say so; do not invent an answer.")
     return "\n\n".join(parts)
@@ -223,6 +232,31 @@ def partial_year_caveat(con, tables: dict) -> str:
             f"and is not comparable with the full years beside it.")
 
 
+def empty_node_caveat(found_nothing: list[dict] | None) -> str:
+    """A note naming the part of the question nothing was found for.
+
+    THE DEFECT THIS FIXES. `failures` holds nodes that RAISED. A node that ran cleanly and
+    returned zero rows or zero passages is not a failure — the query was valid and the
+    answer was genuinely empty — so it never reached the prompt, and synthesis was handed
+    rows from one half of a question with no indication the other half came back empty. The
+    citation check stops a fabricated source; nothing stopped an answer that simply did not
+    mention the half it could not support, which reads as though both halves agreed.
+
+    Deterministic and appended after substitution, for the same reason the figures are
+    substituted rather than written: what must be true is not the model's to forget. The
+    prompt above asks for the same thing, and this is what makes it a guarantee.
+    """
+    if not found_nothing:
+        return ""
+    kinds = {n["kind"] for n in found_nothing}
+    where = ("the documents" if kinds == {"docs"} else
+             "the tables" if kinds == {"sql"} else "the tables or the documents")
+    asked = "; ".join(n["question"] for n in found_nothing)
+    return (f"\n\nNot answered: nothing was found in {where} for — {asked}. That part of the "
+            f"question is unanswered rather than answered in the negative; treat anything "
+            f"above as covering only the rest of it.")
+
+
 def related_entity_caveat(con, resolved: list) -> str:
     """A note when the firm answered about has RELATED entities carrying their own rows.
 
@@ -268,8 +302,9 @@ class Synthesizer:
         self.effort = effort
 
     def run(self, question: str, tables: dict[str, list[dict]], citations: list[dict],
-            failures: dict | None = None, con=None, resolved: list | None = None) -> dict:
-        user = build_user_prompt(question, tables, citations, failures)
+            failures: dict | None = None, con=None, resolved: list | None = None,
+            found_nothing: list[dict] | None = None) -> dict:
+        user = build_user_prompt(question, tables, citations, failures, found_nothing)
         try:
             raw = self.llm.json(SYSTEM, user, SCHEMA, effort=self.effort)
         except Exception as e:
@@ -293,6 +328,11 @@ class Synthesizer:
 
         # Appended after substitution, so it cannot be reworded, dropped or contradicted by
         # the model that wrote the prose above it.
+        # This one needs no connection: it is a fact about what the executors returned.
+        note = empty_node_caveat(found_nothing)
+        if note:
+            text += note
+            report["empty_node_caveat"] = True
         if con is not None:
             for name, note in (("temporal_caveat", temporal_caveat(con, tables, citations)),
                                ("partial_year_caveat", partial_year_caveat(con, tables)),
