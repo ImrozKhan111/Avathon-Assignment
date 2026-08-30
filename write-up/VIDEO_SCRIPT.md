@@ -62,8 +62,10 @@ hold it. Do not walk through the diagram.
 > filings are unstructured, just prose. The only thing tying them together is a company name,
 > and it's spelled differently in each.
 >
-> So why agents. There were two obvious alternatives and I want to say why I didn't take
-> either.
+> So why did I build this as an agent system. Because a question like that one has to be split
+> into pieces, the pieces have to run in a particular order, and each piece needs a different
+> slice of information to do its job. That's what agents give you. The two obvious alternatives
+> can't do it, and it's worth saying why.
 >
 > A machine learning model is the wrong tool, because nobody's predicting anything. Ask how many
 > recalls Endo had last year and that number is already in the FDA records. You just have to go
