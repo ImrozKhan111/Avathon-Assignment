@@ -44,13 +44,12 @@ hold it. Do not walk through the diagram.
 > Hi guys, my name is Imroz. This is my assignment video for Track A, agentic AI, and I've
 > picked the supply chain scenario.
 >
-> What I've built is a chatbot. That's it on screen. You ask it a question about a drug
-> supplier in plain English, and it goes and finds the answer across FDA records and company
-> filings.
+> So, picture a supply risk analyst. Works at a hospital group, or a drug distributor. Their job
+> is deciding whether to keep buying from a supplier. Right now that means three websites. FDA's
+> shortage list, FDA's recall database, and the company's own annual report. Nothing joins them.
 >
-> So who's it for. A supply risk analyst at a hospital group or a drug distributor, deciding
-> whether to keep buying from a supplier. Right now that means three websites. FDA's shortage
-> list, FDA's recall database, and the company's own annual report. Nothing joins them.
+> What I've built for them is a chatbot. That's it on screen. They type a question about a
+> supplier in plain English, and it finds the answer across all three.
 >
 > They want two things. Which of my suppliers are failing and how badly. And then, for the one
 > that worries them, what has the company said about it itself.
