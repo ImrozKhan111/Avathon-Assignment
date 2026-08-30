@@ -68,9 +68,8 @@ hold it. Do not walk through the diagram.
 >
 > I did consider two other approaches, and I want to say why I ruled them out.
 >
-> A machine learning model is the wrong tool, because nobody's predicting anything. Ask how many
-> recalls Endo had last year and that number is already in the FDA records. You just have to go
-> and count it.
+> A machine learning model is the wrong tool, because nobody's predicting anything here. The
+> answers are already in the records. You just have to go and find them.
 >
 > And a single big prompt doesn't scale. This is six tables and two hundred passages today.
 > Point it at a real company and it's hundreds of tables and millions of documents. It won't
