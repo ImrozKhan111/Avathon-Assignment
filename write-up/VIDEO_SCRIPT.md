@@ -31,15 +31,15 @@ hold it. Do not walk through the diagram.
 > I'm Imroz Khan. This is Track A, agentic AI, on the supply-chain scenario.
 >
 > The person this is for is a supply-risk analyst at a hospital group or a drug distributor,
-> deciding whether to keep buying from a manufacturer. Today that is three browser tabs. They
-> ask two things: which suppliers are failing and how badly — and then, about the one that
-> worries them, what has the company said about it itself.
+> deciding whether to keep buying from a manufacturer. Today that means three separate sites —
+> FDA's shortage list, FDA's recall database, and the company's own annual report — and
+> nothing joins them. They ask two things: which suppliers are failing and how badly, and then,
+> about the one that worries them, what the company has said about it itself.
 >
-> The two live in different kinds of data. The first is **structured** — FDA records in a
-> database: 17,897 recalls, 1,624 shortages, 1,440 firms. The second is **unstructured** — the
-> company's own prose, 10-K risk factors, where Pfizer lists "recalls, supply disruptions or
-> shortages" among its manufacturing risks. Neither half answers the other's question, and the
-> only join is a company name spelled five ways.
+> Those are different kinds of data. The first is **structured** — 17,897 recalls, 1,624
+> shortages, 1,440 firms in a database. The second is **unstructured** — the company's own
+> prose, where Pfizer's 10-K lists "recalls, supply disruptions or shortages" among its
+> manufacturing risks. The only join between them is a company name spelled five ways.
 >
 > Not a prediction problem — the answer is already in the data, so classical ML is the wrong
 > shape. Not one prompt either: you don't know whose disclosures to search until the query has
