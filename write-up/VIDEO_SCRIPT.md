@@ -49,10 +49,10 @@ and hold it. Do not walk through the diagram.
 > **One — LangGraph, with validation kept outside it.** Most of the pipeline is fixed: gate,
 > linker, planner, synthesizer, in that order. What the model authors is the middle — how many
 > SQL and document nodes a question needs, and which of them wait on which. That shape isn't
-> known until the planner returns, so `Send` dispatches a wave decided at runtime, and
-> `interrupt()` suspends a run rather than unwinding it. Validation I kept: a model-authored
-> subgraph is untrusted input, so a typed schema rejects cycles, dangling edges and unknown
-> executors before anything runs. CrewAI and AutoGen I ruled out differently — both model
+> known until the planner returns, so I needed an orchestrator that dispatches a wave decided
+> at runtime — which is what `Send` does. Validation I kept: a model-authored subgraph is
+> untrusted input, so a typed schema rejects cycles, dangling edges and unknown executors
+> before anything runs. CrewAI and AutoGen I ruled out differently — both model
 > agents as conversational peers, and free-form agent chat is the failure mode I wanted to make
 > impossible by construction.
 >
