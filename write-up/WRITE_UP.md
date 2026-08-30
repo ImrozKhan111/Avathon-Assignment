@@ -16,12 +16,15 @@ do: Class I means a reasonable probability of serious injury or death, Class III
 to cause any. 1,739 are Class I, and almost all recalls are the firm's own decision rather
 than FDA-mandated. Both resolve to 1,440 firms.
 
-The second needs the company's own words, and both document types are filed publicly with
-the SEC. Fourteen are **supply agreements** — the contract between a manufacturer and its
-buyer, which is where the obligations sit: exclusivity, notice periods, remedies for late or
-failed delivery, termination. Six are **Item 1A risk factors** from annual reports, a
-company's own account of what could go wrong; 53 of 207 such passages concern supply, and
-Pfizer's lists "recalls, supply disruptions or shortages" among its manufacturing risks.
+The second needs the company's own words. Twenty documents, both kinds filed publicly with
+the US Securities and Exchange Commission, which obliges listed companies to disclose what a
+shareholder would want to know — so this is a supplier describing itself, on the record.
+Fourteen are **supply agreements**, contracts between a manufacturer and its buyer, and they
+carry most of the corpus at 717 of 924 passages: exclusivity, notice periods, remedies for
+failed delivery, termination. Six are **risk-factor sections** of annual reports — a
+company's own account of what could go wrong — where 53 of 207 passages concern supply, and
+Pfizer's lists "recalls, supply disruptions or shortages" among its manufacturing risks. The
+agreements were filed 2001–2006 and the risk factors 2012–2025, a gap section 4 returns to.
 
 **Why agentic rather than one prompt or a classical model.** A classical model is the wrong
 shape — this is retrieval and aggregation over data that already holds the answer, not
@@ -87,8 +90,11 @@ Against Haiku 4.5: planner **60/60**, SQL agent **55/55**, gate **34/39**. 432 u
 
 ## 4. Production & limitations
 
-- **Coverage** Both halves describe the same firms in the
-  same period, but only a few firms carry enough of both to support a cross-source question.
+- **Coverage** The halves meet thinly. Risk factors overlap the FDA records in time; the
+  agreements do not — the newest was filed in 2006, six years before the shortage feed
+  begins, so they are evidence of what such contracts say rather than of the terms governing
+  anything in the tables. Only a few firms carry enough of both sides to support a
+  cross-source question at all. `python -m data.audit` reports this as queries, not claims.
 - **No identity** No RBAC, ABAC or RLS or any other form of access control is established. App is designed to add these in the query plan and retrieval flows if required.
 - **Regression testing.** Evaluation runs do not persist as a result, nothing measures
   latency, and neither the cases nor the checks carry a version.
