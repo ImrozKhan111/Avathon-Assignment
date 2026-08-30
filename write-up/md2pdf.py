@@ -5,6 +5,12 @@ and RTF. Adding a rendering dependency for one two-page document is a worse trad
 lines that emit the PDF directly: base-14 fonts need no embedding, and the widths below are
 the standard Helvetica metrics, so line breaking is measured rather than guessed.
 
+A ``` fence becomes a monospace block, set in Courier with its line breaks kept, and a run of
+`|` rows becomes an aligned table. Prose is wrapped and neither of those is: a JSON payload
+whose indentation has been reflowed is no longer a payload, and a table flowed into a
+paragraph is unreadable. This renderer is used on the message-schema document, which is
+mostly payloads and tables.
+
 An `![alt](file.png)` line embeds the image. PNG is the one format that needs no decoding to
 get into a PDF: its IDAT is already zlib, and its per-scanline filtering is exactly what
 `/Predictor 15` means to a PDF `/FlateDecode`. So the bytes are copied across verbatim, and
@@ -47,11 +53,18 @@ _BOLD = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556
          333,611,556,778,556,556,500,389,280,389,584]
 
 
+# Courier is monospace: every glyph is 600/1000 em, which is the whole width table.
+CODE, CODE_LEAD = 8.4, 10.0
+COURIER_W = 600
+
+
 _WIDE = {"\u2014": 1000, "\u2013": 556, "\u2022": 350, "\u2019": 222, "\u2018": 222,
          "\u201c": 333, "\u201d": 333, "\u2026": 1000, "\u00b7": 278}
 
 
-def width(text: str, size: float, bold: bool) -> float:
+def width(text: str, size: float, bold: bool, mono: bool = False) -> float:
+    if mono:
+        return len(text) * COURIER_W * size / 1000
     tbl = _BOLD if bold else _HELV
     total = 0
     for c in text:
@@ -177,10 +190,41 @@ def build(md: str, base: str = "") -> bytes:
             flush(); ops = []; y = PAGE_H - MARGIN_TOP
         y -= n
 
+    FENCE, TABLE = "\x00code\x00", "\x00table\x00"
+
     def blocks(text):
-        """Group wrapped source lines into paragraphs before any inline parsing."""
+        """Group wrapped source lines into paragraphs before any inline parsing.
+
+        A fenced block is emitted whole behind a sentinel, so nothing downstream reflows it.
+        """
         buf, bullet = [], False
-        for raw in text.split("\n"):
+        lines = text.split("\n")
+        i = 0
+        while i < len(lines):
+            raw = lines[i]
+            if raw.lstrip().startswith("|"):
+                if buf:
+                    yield ("- " if bullet else "") + " ".join(buf)
+                    buf, bullet = [], False
+                rows = []
+                while i < len(lines) and lines[i].lstrip().startswith("|"):
+                    rows.append(lines[i].strip())
+                    i += 1
+                yield TABLE + "\n".join(rows)
+                continue
+            if raw.lstrip().startswith("```"):
+                if buf:
+                    yield ("- " if bullet else "") + " ".join(buf)
+                    buf, bullet = [], False
+                i += 1
+                code = []
+                while i < len(lines) and not lines[i].lstrip().startswith("```"):
+                    code.append(lines[i].rstrip())
+                    i += 1
+                i += 1
+                yield FENCE + "\n".join(code)
+                continue
+            i += 1
             ln = raw.rstrip()
             if not ln.strip() or ln.startswith(("# ", "## ", "- ")):
                 if buf:
@@ -216,6 +260,55 @@ def build(md: str, base: str = "") -> bytes:
                        f"/Im{list(images).index(src)} Do Q")
             y -= LEAD * 0.5
             continue
+        if s.startswith(TABLE):
+            # Aligned in Courier rather than laid out with rules. A monospace grid needs no
+            # column geometry, survives a cell of any width, and reads as the source does.
+            # Split on unescaped pipes only. A cell like `"" \| "injection"` is one cell
+            # describing an enum, and treating its escaped pipes as separators invented
+            # columns that ran off the page. Backticks are markup, not content.
+            def _cells(row):
+                return [c.strip().replace("\\|", "|").strip("`")
+                        for c in re.split(r"(?<!\\)\|", row.strip().strip("|"))]
+            raw_rows = [_cells(r) for r in s[len(TABLE):].split("\n")]
+            rows = [r for r in raw_rows if not set("".join(r).strip()) <= set("-: ")]
+            if rows:
+                n = max(len(r) for r in rows)
+                rows = [r + [""] * (n - len(r)) for r in rows]
+                w = [max(len(r[c]) for r in rows) for c in range(n)]
+                # Shrink to the page rather than run off it: take a character off whichever
+                # column is widest until the row fits. Clipping the longest cell is the one
+                # loss a reader can recover from — a line that leaves the paper is not.
+                fits = int((PAGE_W - 2 * MARGIN_X - 6) / (COURIER_W * CODE / 1000))
+                while sum(w) + 2 * (n - 1) > fits and max(w) > 6:
+                    w[w.index(max(w))] -= 1
+                space(LEAD * 0.35)
+                for j, r in enumerate(rows):
+                    space(CODE_LEAD)
+                    line = "  ".join(r[c][:w[c]].ljust(w[c]) for c in range(n)).rstrip()
+                    ops.append(f"BT /F{2 if j == 0 else 3} {CODE} Tf 1 0 0 1 "
+                               f"{MARGIN_X + 6:.1f} {y:.1f} Tm ({esc(line)}) Tj ET")
+                    if j == 0:
+                        space(CODE_LEAD * 0.55)
+                        ops.append(f"{MARGIN_X + 6:.1f} {y:.1f} m "
+                                   f"{MARGIN_X + 6 + sum(w) + 2 * (n - 1) * 5:.1f} {y:.1f} l "
+                                   f"0.7 G S")
+                space(LEAD * 0.35)
+            continue
+        if s.strip() == "---":
+            space(LEAD * 0.7)
+            ops.append(f"{MARGIN_X:.1f} {y:.1f} m {PAGE_W - MARGIN_X:.1f} {y:.1f} l 0.85 G S")
+            space(LEAD * 0.4)
+            continue
+        if s.startswith(FENCE):
+            space(LEAD * 0.35)
+            for ln in s[len(FENCE):].split("\n"):
+                # Never wrapped. A line wider than the page is clipped rather than reflowed,
+                # because a reflowed payload is a different payload.
+                space(CODE_LEAD)
+                ops.append(f"BT /F3 {CODE} Tf 1 0 0 1 {MARGIN_X + 6:.1f} {y:.1f} Tm "
+                           f"({esc(ln)}) Tj ET")
+            space(LEAD * 0.35)
+            continue
         if s.startswith("# "):
             space(LEAD * 1.15); emit(spans(s[2:]), 14.5, True, MARGIN_X); space(LEAD * 0.35)
         elif s.startswith("## "):
@@ -235,23 +328,25 @@ def build(md: str, base: str = "") -> bytes:
     # Images occupy objects 5..4+n so the page objects that follow keep their simple stride.
     nimg = len(images)
     for n, (_, _, body) in enumerate(images.values()):
-        objs.append((5 + n, body))
+        objs.append((6 + n, body))
     xres = b"" if not nimg else (b" /XObject << %s >>" % b" ".join(
-        b"/Im%d %d 0 R" % (n, 5 + n) for n in range(nimg)))
+        b"/Im%d %d 0 R" % (n, 6 + n) for n in range(nimg)))
     for i, content in enumerate(pages):
         stream = zlib.compress(content.encode("latin-1", "replace"))
-        objs.append((5 + i * 2 + nimg, b"<< /Length %d /Filter /FlateDecode >>\nstream\n"
+        objs.append((6 + i * 2 + nimg, b"<< /Length %d /Filter /FlateDecode >>\nstream\n"
                      % len(stream) + stream + b"\nendstream"))
-        objs.append((6 + i * 2 + nimg, b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] "
-                     b"/Resources << /Font << /F1 3 0 R /F2 4 0 R >>%s >> /Contents %d 0 R >>"
-                     % (PAGE_W, PAGE_H, xres, 5 + i * 2 + nimg)))
-        kids.append(6 + i * 2 + nimg)
+        objs.append((7 + i * 2 + nimg, b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] "
+                     b"/Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >>%s >> "
+                     b"/Contents %d 0 R >>"
+                     % (PAGE_W, PAGE_H, xres, 6 + i * 2 + nimg)))
+        kids.append(7 + i * 2 + nimg)
 
     objs = [(1, b"<< /Type /Catalog /Pages 2 0 R >>"),
             (2, b"<< /Type /Pages /Count %d /Kids [%s] >>"
                 % (len(kids), b" ".join(b"%d 0 R" % k for k in kids))),
             (3, b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"),
-            (4, b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
+            (4, b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"),
+            (5, b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>")
             ] + objs
 
     out, offsets = bytearray(b"%PDF-1.4\n"), {}
