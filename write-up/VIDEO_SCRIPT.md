@@ -88,9 +88,6 @@ below it. Then the browser for the live beat, then back to the PDF for decision 
 > nodes a question needs, and which wait for which. You don't know that until the planner comes
 > back, so I needed something that fires off a wave decided at runtime.
 >
-> I kept the checking though. A graph written by a model is untrusted input, so a typed schema
-> throws out cycles and dangling edges before anything runs.
->
 > CrewAI and AutoGen I ruled out for a different reason. In both of those, agents talk to each
 > other in plain English. One writes a paragraph, the next one reads it and writes another. And
 > nothing in the middle gets checked, because you can't validate a paragraph. Here every message
