@@ -59,8 +59,8 @@ hold it. Do not walk through the diagram.
 > only in their own filings.
 >
 > And those two are completely different kinds of data. The FDA side is structured tables. The
-> filings are unstructured, just prose. The only thing tying them together is a company name,
-> and it's spelled differently in each.
+> filings are unstructured prose. And the only join between them is a company name, spelled
+> differently in each.
 >
 > So why did I build this as an agent system. Because a question like that one has to be split
 > into pieces, the pieces have to run in a particular order, and each piece needs a different
