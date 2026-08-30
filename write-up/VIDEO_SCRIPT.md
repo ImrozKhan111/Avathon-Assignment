@@ -127,10 +127,10 @@ the page. Then the browser once more for the refusal.
 >
 > Two things the evals caught that reading the code didn't.
 >
-> **Fan-out.** Count firms grouped by something in the shortages table and you get 1,624. There
-> are 1,440, because Hospira gets counted once per shortage. Right ballpark, no error, invisible
-> unless you know the number. A check on the joins catches that plan and hands back the measure
-> that answers it properly.
+> **Fan-out.** Count firms grouped by something in the shortages table and you get too many
+> firms, because a firm gets counted once per shortage it has. Right ballpark, no error,
+> invisible unless you already know the real number. A check on the joins catches that plan and
+> hands back the measure that answers it properly.
 >
 > The second one is what happens when the data has nothing to give you.
 
