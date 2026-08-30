@@ -106,13 +106,13 @@ below it. Then the browser for the live beat, then back to the PDF for decision 
 **Live, ~30s.** Type `how many recalls has Endo had since 2024`. The run stops and renders
 two buttons — **Endo Pharmaceuticals, Inc.** and **ENDO USA, Inc.** Click the second.
 
-> Two companies, same group, and depending on which one you meant the answer's one recall or
-> eleven. Guessing there isn't slightly wrong, it's confidently wrong, and nothing downstream
-> catches it because the query's fine either way.
+> Two companies, same group, and it can't tell which one I meant. Neither could you, from that
+> question. And if it just picked one, you'd still get a perfectly good query and a plausible
+> number. Nothing downstream would catch that it was the wrong company.
 >
-> So the linker stops and asks. That's the human-in-the-loop checkpoint, and it's here because
-> this is the one failure the system can't spot by itself. The click goes back through the
-> guardrail as a fresh turn, so "never mind, show me shortages" works too.
+> So the linker stops and asks. That's the human-in-the-loop checkpoint, and it sits here
+> because this is the one failure the system can't spot by itself. The click goes back through
+> the guardrail as a fresh turn, so "never mind, show me shortages" works too.
 
 ## 3:00–4:30 · Results, and what didn't work
 
