@@ -39,7 +39,8 @@ hold it. Do not walk through the diagram.
 > Those are different kinds of data. The first is **structured** — 17,897 recalls, 1,624
 > shortages, 1,440 firms in a database. The second is **unstructured** — the company's own
 > prose, where Pfizer's 10-K lists "recalls, supply disruptions or shortages" among its
-> manufacturing risks. The only join between them is a company name spelled five ways.
+> manufacturing risks. The only join between them is a company name, written differently in
+> each.
 >
 > Not a prediction problem — the answer is already in the data, so classical ML is the wrong
 > shape. Not one prompt either: you don't know whose disclosures to search until the query has
