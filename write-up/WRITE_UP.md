@@ -44,13 +44,11 @@ Fixed-size splitting cuts mid-clause, and a passage spanning two obligations ans
 
 **Retrieval: BM25 and sentence embeddings, no vector database.** Sparse is SQLite FTS5, dense
 is `all-MiniLM-L6-v2`, fused by reciprocal rank fusion — rank order only, so BM25 magnitudes
-never have to be normalised against cosine similarity. An ANN index would be premature at 924
-chunks. The dense half was TF-IDF into a truncated SVD until it was measured against
-paraphrases that avoid the vocabulary of the section answering them, scored on the documents'
-own headings: `bm25+embeddings 3/6` against `bm25+lsa 1/6`, where fusing LSA was worse than
-BM25 alone. It is structural, not tuning — 924 chunks cannot teach a co-occurrence model that
-"can the buyer end the deal early" means a termination clause. Chunk vectors are computed at
-build time and committed, so only the query needs the model.
+never have to be normalised against cosine similarity. At 924 chunks an ANN index would be
+premature. The dense half earns its place on paraphrase: asked six questions worded
+deliberately without the vocabulary of the passage that answers them, BM25 alone ranked the
+right passage in its top five once, and the fusion three times. Chunk vectors are computed at
+build time and committed, so only the question needs the model at all.
 
 **Orchestration on LangGraph.** `Send` with a dispatcher loop runs a dependency chain of any depth and SQLite checkpointer resumes a paused clarification across a process restart. CrewAI and AutoGen were
 rejected: both model agents as conversational peers, and free-form inter-agent chat is the failure mode this design makes structurally impossible.
