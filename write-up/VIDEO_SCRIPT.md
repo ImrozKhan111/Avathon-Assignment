@@ -106,9 +106,9 @@ below it. Then the browser for the live beat, then back to the PDF for decision 
 **Live, ~30s.** Type `how many recalls has Endo had since 2024`. The run stops and renders
 two buttons — **Endo Pharmaceuticals, Inc.** and **ENDO USA, Inc.** Click the second.
 
-> Two companies, same group, and it can't tell which one I meant. Neither could you, from that
-> question. And if it just picked one, you'd still get a perfectly good query and a plausible
-> number. Nothing downstream would catch that it was the wrong company.
+> Two companies, same group, and it can't tell which one I meant. If it just picked one, you'd
+> still get a perfectly good query and a plausible number, and nothing downstream would catch
+> that it was the wrong company.
 >
 > So the linker stops and asks. That's the human-in-the-loop checkpoint, and it sits here
 > because this is the one failure the system can't spot by itself. The click goes back through
@@ -205,5 +205,7 @@ the previous section. Scroll down rather than switching windows.
   prompt now carries complete value lists, and `availability` holds both "Unavailable" and
   "Unvailable" — the feed's own typo, which no model would invent. It was cut for length, not
   for weakness.
-- If you overrun, cut decision **three**. It is visible in the schema doc and the write-up.
+- **If you overrun, do not cut decision three.** It is the human-in-the-loop checkpoint, which
+  Track A requires and which the Endo beat demonstrates. Cut the CrewAI and AutoGen paragraph
+  in decision one instead — about 20 seconds, and the framework choice stands without it.
 - Upload unlisted to YouTube or Drive, then replace *(link to be added)* in the README table.
