@@ -100,8 +100,8 @@ below it. Then the browser for the live beat, then back to the PDF for decision 
 > the document agent doesn't know which companies to search for until the SQL side comes back
 > and tells it.
 >
-> **Three, and I'd defend this hardest. Ambiguity has to be an answer.** The failure that
-> worries me was never a broken query. It's a good query that quietly counts the wrong rows.
+> **Three. What happens when the system isn't sure.** The failure mode that matters here isn't a
+> broken query. It's a valid one that counts the wrong rows.
 
 **Live, ~30s.** Type `how many recalls has Endo had since 2024`. The run stops and renders
 two buttons — **Endo Pharmaceuticals, Inc.** and **ENDO USA, Inc.** Click the second.
