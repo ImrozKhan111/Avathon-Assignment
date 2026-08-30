@@ -56,6 +56,23 @@ def main() -> int:
             retrieval.search_bm25(con, q, K), dense.search(q, K))][:K],
     }
 
+    # The reranker is measured here rather than assumed, and it is the reason it ships
+    # DEFAULT OFF. A cross-encoder is the textbook step after fusion; on this corpus it moves
+    # nothing at the k the document agent uses. Reordering a shortlist cannot reach a passage
+    # that never made the shortlist, and two of these six sit outside the top 30 entirely.
+    from triage.serve import reranker
+    if reranker.available():
+        texts = {a: b for a, b in con.execute("SELECT chunk_id, text FROM chunks")}
+        POOL = 30
+
+        def _reranked(q):
+            pool = [c for c, _ in retrieval.rrf(retrieval.search_bm25(con, q, POOL),
+                                                dense.search(q, POOL))][:POOL]
+            hits = [{"chunk_id": c, "text": texts.get(c, "")} for c in pool]
+            return [h["chunk_id"] for h in reranker.rerank(q, hits, K, min_score=None)]
+
+        modes[f"bm25+{named.lower()}+rerank"] = _reranked
+
     print("PARAPHRASE RETRIEVAL")
     print(f"  ground truth: a distinctive phrase in the answering passage. recall@{K}.\n")
     scores = {}
@@ -63,11 +80,16 @@ def main() -> int:
         scores[name] = sum(hit(fn(q), pat) for q, pat in PARAPHRASE_CASES)
     for name, n in scores.items():
         bar = "#" * n
-        print(f"  {name:<18}{n}/{len(PARAPHRASE_CASES)}  {bar}")
+        print(f"  {name:<24}{n}/{len(PARAPHRASE_CASES)}  {bar}")
 
     best = max(scores.values())
     fused = scores.get(f"bm25+{named.lower()}", 0)
     print()
+    rr = scores.get(f"bm25+{named.lower()}+rerank")
+    if rr is not None:
+        verdict = ("earns nothing here" if rr <= fused
+                   else f"adds {rr - fused} of {len(PARAPHRASE_CASES)}")
+        print(f"  cross-encoder rerank {verdict} — it ships default off for that reason.")
     if fused < scores["bm25"]:
         print("  the dense half is HURTING: fusing it scores below BM25 alone.")
     elif fused == scores["bm25"]:

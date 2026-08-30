@@ -101,13 +101,13 @@ being true.
 - **No identity** No RBAC, ABAC or RLS or any other form of access control is established. App is designed to add these in the query plan and retrieval flows if required.
 - **Regression testing.** Evaluation runs do not persist as a result, nothing measures
   latency, and neither the cases nor the checks carry a version.
-- **Retrieval stops at fusion; entity linking stops at companies.** RRF is rank fusion, not
-  reranking: nothing scores a fused passage against the question, so retrieval that returns
-  the *wrong* passages rather than none goes undetected. An empty result now says so
-  explicitly; a mistaken one still reads as supported. A cross-encoder over the top ~50, or a
-  relevance field the document agent must fill the way the SQL agent fills `answerable`,
-  is the next thing I would build. ORG links 41 of 124 entities; DRUG links 4 of 57, because
-  filings write brand names and the tables hold molecules.
+- **Retrieval that returns the wrong passages is still undetected** — an empty result now says
+  so, a mistaken one reads as supported. A cross-encoder is wired, measured and ships **off**:
+  nothing at k=5, since reordering a shortlist cannot reach a passage that never made it. A
+  relevance floor was the other half and the numbers killed it — relevant passages and
+  unanswerable questions score in overlapping ranges. What is left is a relevance field the
+  document agent fills the way the SQL agent fills `answerable`. Entity linking stops at
+  companies: ORG 41 of 124, DRUG 4 of 57 — filings write brands, the tables hold molecules.
 - **Structured logs, no monitoring**, and an unversioned catalogue: latency, tokens and
   outcome are emitted per call but nothing aggregates them, and renaming a metric silently
   invalidates stored plans.

@@ -7,7 +7,7 @@ hand-written list would.
 Two entry points define the split: `cli.py` (a question) and `data/build.py`
 (the offline build). Everything else is classified by what can reach it.
 
-## online (15) — runs per question, in `cli.answer`
+## online (16) — runs per question, in `cli.answer`
 
 - `triage/serve/catalog_index.py`
 - `triage/serve/compiler.py`
@@ -19,6 +19,7 @@ Two entry points define the split: `cli.py` (a question) and `data/build.py`
 - `triage/serve/pipeline.py`
 - `triage/serve/plan.py`
 - `triage/serve/planner.py`
+- `triage/serve/reranker.py`
 - `triage/serve/semantic.py`
 - `triage/serve/session.py`
 - `triage/serve/sql_agent.py`

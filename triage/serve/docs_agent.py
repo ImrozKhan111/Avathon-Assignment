@@ -36,9 +36,14 @@ class DocsAgent:
     thread-safe, so the executor holds a lock around `search`; building one per thread would
     rebuild the LSA index each time."""
 
-    def __init__(self, retriever, k: int = 5, con=None):
+    def __init__(self, retriever, k: int = 5, con=None, rerank: bool = False):
         self.retriever = retriever
         self.k = k
+        # A cross-encoder over the shortlist, off by default. It earned nothing at k=5 on the
+        # paraphrase eval (2/6 either way) and the seam is kept so the claim can be re-checked
+        # on a larger corpus rather than remembered. `triage/serve/reranker.py` has the
+        # numbers and the reason there is no score floor.
+        self.rerank = rerank
         # When a connection is given, scoping uses EXTRACTED MENTIONS rather than the
         # document's filer. That is the difference between reaching Baxter's 91 passages and
         # reaching none of them: Baxter filed no document, so filer-scoping could never see
@@ -112,8 +117,11 @@ class DocsAgent:
         # Name the firms in the query text too. Scoping alone only filters what BM25 and the
         # dense side already surfaced; naming them changes what gets surfaced at all.
         query = f"{question} {' '.join(scope)}".strip() if scope else question
-        # Over-fetch when scoping, because the filter below discards from the top.
-        hits = self.retriever.search(query, k=k * 6 if scope else k)
+        # Over-fetch when scoping, because the filter below discards from the top — and when
+        # reranking, because a precision stage handed only k candidates can reorder them but
+        # can never reach the one that sat at k+1.
+        pool = k * 6 if (scope or self.rerank) else k
+        hits = self.retriever.search(query, k=pool)
 
         if scope:
             wanted = set()
@@ -124,8 +132,15 @@ class DocsAgent:
             # A scope that matches nothing means the upstream firms have no documents in the
             # corpus. Returning the unscoped hits would answer about other companies without
             # saying so, which is the exact failure the edge exists to prevent.
-            hits = kept[:k]
+            hits = kept[:pool] if self.rerank else kept[:k]
             trace["scope_matched"] = bool(kept)
+
+        if self.rerank:
+            from . import reranker
+            before = [h["chunk_id"] for h in hits[:k]]
+            hits = reranker.rerank(question, hits, k)
+            trace["reranked"] = True
+            trace["rerank_changed_top_k"] = before != [h["chunk_id"] for h in hits]
         else:
             hits = hits[:k]
 
