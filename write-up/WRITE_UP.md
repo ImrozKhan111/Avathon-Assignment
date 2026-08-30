@@ -22,12 +22,6 @@ companies to disclose what a shareholder would want to know. This is a supplier'
 of what could go wrong, on the record — 207 passages, of which 53 concern supply. Pfizer's
 lists "recalls, supply disruptions or shortages" among its manufacturing risks.
 
-The corpus also held fourteen EX-10 supply agreements. They were removed rather than
-explained: every one was filed 2001–2006, at least six years before the shortage feed begins,
-and none is a contract the reader is party to, so joining one to a 2026 shortage produced
-fluent answers about nothing. That cost 78% of the passages. Deleting a premise that does not
-hold is cheaper than carrying a caveat that says so.
-
 **Why agentic rather than one prompt or a classical model.** A classical model is the wrong
 shape — this is retrieval and aggregation over data that already holds the answer, not
 prediction. One prompt fails on two counts. 
@@ -80,10 +74,10 @@ company chose to make itself" reaching `voluntary_mandated`). Against Haiku 4.5:
 
 **The dense half is not earning its keep here.** On six questions worded without the
 vocabulary of the passage that answers them, BM25 and the embedder tie at 3 of 6 in the top
-five and fusing them scores 2 — RRF spends a slot on a candidate neither ranked highly. The
-same eval on the deleted contracts had fusion ahead 3 to 1. One genre and 207 passages is too
-small a corpus to separate two retrievers, which is the honest reading; both are kept because
-the cost is a matmul, and the eval is the thing that would say when it stops being worth it.
+five, and fusing them scores 2 — RRF spends a slot on a candidate neither ranked highly. One
+genre and 207 passages is too small to separate two retrievers, which is the honest reading;
+both are kept because the cost is a matmul, and this eval is what would say when that stops
+being true.
 
 **Failures found**
 
