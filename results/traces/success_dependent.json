@@ -1,0 +1,599 @@
+{
+ "question": "which firms have the most recalls since 2024 and what do their risk factor filings say about manufacturing quality",
+ "ok": true,
+ "answer": "The firms with the most recalls since 2024 are shown in the table below. However, the risk factor filings available are only from Viatris Inc., which does not appear among the top recall firms. Viatris's risk disclosures address quality generally\u2014acknowledging that internal quality programs may not prevent future non-compliance and that the company has implemented remediation plans following FDA inspection observations\u2014but there is no specific information about manufacturing quality risk factors from the firms that lead in recall volume.\n\n  firm                                            recall_count\n  ----------------------------------------------  ------------\n  Glenmark Pharmaceuticals Inc., USA              100         \n  GenoGenix  LLC                                  57          \n  Sun Pharmaceutical Industries Limited           43          \n  Zydus Pharmaceuticals (USA) Inc                 41          \n  Fresenius Kabi Compounding, LLC                 36          \n  Amerisource Health Services LLC                 34          \n  Teva Pharmaceuticals USA, Inc.                  29          \n  The Harvard Drug Group LLC dba Major Pharmace\u2026  28          \n  GOLD STAR DISTRIBUTION INC                      27          \n  F.H. INVESTMENTS, Inc. (dba Asteria Health)     25          \n  Dr Reddy's Laboratories Limited                 24          \n  Lupin Pharmaceuticals, Inc.                     23          \n  Guardian Drug Co. Inc.                          23          \n  Cipla USA, Inc.                                 23          \n  Breckenridge Pharmaceutical, Inc.               23          \n  Ascend Laboratories, LLC                        23          \n  DermaRite Industries, LLC                       22          \n  ACME UNITED CORPORATION                         22          \n  Keystone Laboratories Inc                       20          \n  KENIL HEALTHCARE PRIVATE LIMITED                20          \n  \u2026 and 5 more rows\n\nOn the document side: the passages retrieved do not answer what was asked \u2014 Risk factor filings for the top recall firms were not retrieved. They are cited above because they were what the search returned, not because they support the question; treat that part as unanswered.",
+ "tables": {
+  "top_recall_firms": [
+   {
+    "firm": "Glenmark Pharmaceuticals Inc., USA",
+    "recall_count": 100
+   },
+   {
+    "firm": "GenoGenix  LLC",
+    "recall_count": 57
+   },
+   {
+    "firm": "Sun Pharmaceutical Industries Limited",
+    "recall_count": 43
+   },
+   {
+    "firm": "Zydus Pharmaceuticals (USA) Inc",
+    "recall_count": 41
+   },
+   {
+    "firm": "Fresenius Kabi Compounding, LLC",
+    "recall_count": 36
+   },
+   {
+    "firm": "Amerisource Health Services LLC",
+    "recall_count": 34
+   },
+   {
+    "firm": "Teva Pharmaceuticals USA, Inc.",
+    "recall_count": 29
+   },
+   {
+    "firm": "The Harvard Drug Group LLC dba Major Pharmaceuticals and Rugby Laboratories",
+    "recall_count": 28
+   },
+   {
+    "firm": "GOLD STAR DISTRIBUTION INC",
+    "recall_count": 27
+   },
+   {
+    "firm": "F.H. INVESTMENTS, Inc. (dba Asteria Health)",
+    "recall_count": 25
+   },
+   {
+    "firm": "Dr Reddy's Laboratories Limited",
+    "recall_count": 24
+   },
+   {
+    "firm": "Lupin Pharmaceuticals, Inc.",
+    "recall_count": 23
+   },
+   {
+    "firm": "Guardian Drug Co. Inc.",
+    "recall_count": 23
+   },
+   {
+    "firm": "Cipla USA, Inc.",
+    "recall_count": 23
+   },
+   {
+    "firm": "Breckenridge Pharmaceutical, Inc.",
+    "recall_count": 23
+   },
+   {
+    "firm": "Ascend Laboratories, LLC",
+    "recall_count": 23
+   },
+   {
+    "firm": "DermaRite Industries, LLC",
+    "recall_count": 22
+   },
+   {
+    "firm": "ACME UNITED CORPORATION",
+    "recall_count": 22
+   },
+   {
+    "firm": "Keystone Laboratories Inc",
+    "recall_count": 20
+   },
+   {
+    "firm": "KENIL HEALTHCARE PRIVATE LIMITED",
+    "recall_count": 20
+   },
+   {
+    "firm": "CareFusion 213, LLC",
+    "recall_count": 20
+   },
+   {
+    "firm": "Avkare Incorporated",
+    "recall_count": 20
+   },
+   {
+    "firm": "ACCORD HEALTHCARE, INC.",
+    "recall_count": 19
+   },
+   {
+    "firm": "Viatris, Inc.",
+    "recall_count": 17
+   },
+   {
+    "firm": "Imprimis NJOF, LLC",
+    "recall_count": 17
+   }
+  ]
+ },
+ "citations": [
+  {
+   "chunk_id": "RISK-Viatris-2025#037",
+   "doc_id": "RISK-Viatris-2025",
+   "heading": null,
+   "text": "31 Table of Contents Although we have established internal quality and regulatory compliance programs and policies, there is no guarantee that these programs and policies, as currently designed, will meet regulatory agency standards in the future or will prevent instances of non-compliance with applicable laws and regulations. Additionally, despite our compliance efforts, we or our partners have in the past and may in the future receive notices of manufacturing and quality-related observations following inspections by regulatory authorities around the world, as well as official agency correspondence regarding compliance. For example, in December 2024 the FDA issued a warning letter and import alert related to our oral finished dose manufacturing facility in Indore, India. The warning letter and import alert restrict our ability to distribute certain products into the U.S. and have also negatively impacted our ability to sell products made at this facility to customers in other regions. We currently expect a negative impact from the Indore actions on our financial condition, results of operations and cash flows in fiscal year 2025, and, if we are unable to resolve any such observations and address regulatory concerns in a timely fashion, our business, financial condition, results of operations, cash flows, ability to pay dividends or repurchase shares, and/or stock price could be materially adversely affected in 2025 as well as future periods. Our business could be adversely affected if any regulatory body were to delay, withhold, or withdraw approval of an application; require a recall or other adverse product action; require one of our manufacturing facilities to cease or limit production; or suspend, vary, or withdraw related marketing authorization. Reductions in personnel at the FDA or other health agencies as a result of changing legislative or regulatory priorities could result in slower response times or reduced resources and, as a result, review of regulatory submissions, inspections, resolution of warning letters or import alerts, approval of new products and other timelines important to our business may be materially impacted, which could have a material adverse effect on our business.",
+   "doc_type": "risk_factors",
+   "title": "Viatris Inc  (VTRS)  (CIK 0001792044)",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1792044/000179204425000008/vtrs-20241231.htm",
+   "registrant": "Viatris Inc  (VTRS)  (CIK 0001792044)",
+   "rrf_score": 0.0137,
+   "bm25_rank": null,
+   "dense_rank": 13,
+   "rerank_score": -4.574
+  },
+  {
+   "chunk_id": "RISK-Viatris-2025#019",
+   "doc_id": "RISK-Viatris-2025",
+   "heading": null,
+   "text": "\u25e6 Even if our products in development receive regulatory approval, such products may not achieve expected levels of market acceptance. \u25e6 Our business is highly dependent upon market perceptions of us, our products and brands, and the safety and quality of our products and brands, as well as the effectiveness of our sales and marketing activities, and we may be adversely impacted by negative publicity or findings. \u25e6 We have a limited number of manufacturing facilities and certain third-party suppliers produce a substantial portion of our API and products, some of which require a highly exacting and complex manufacturing process. \u25e6 Our future success is highly dependent on our ability to attract, motivate and retain key personnel. \u2022 Compliance Risks \u25e6 We are subject to the U.S. Foreign Corrupt Practices Act, U.S. Foreign Extortion Prevention Act, the U.K. Bribery Act, Chinese anti-corruption laws and similar worldwide anti-corruption laws, which impose restrictions on certain conduct and may carry substantial fines and penalties. \u25e6 Our competitors, including branded pharmaceutical companies, and/or other third parties, may allege that we or our suppliers are infringing upon their intellectual property, including in an \u201cat risk launch\u201d situation, 21 Table of Contents which could result in substantial monetary damages, impact our ability to launch a product and/or our ability to continue marketing a product, and/or force us to expend substantial resources in resulting litigation, the outcome of which is uncertain. \u25e6 We are involved in various legal proceedings and certain government inquiries and may experience unfavorable outcomes of such proceedings or inquiries.",
+   "doc_type": "risk_factors",
+   "title": "Viatris Inc  (VTRS)  (CIK 0001792044)",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1792044/000179204425000008/vtrs-20241231.htm",
+   "registrant": "Viatris Inc  (VTRS)  (CIK 0001792044)",
+   "rrf_score": 0.01613,
+   "bm25_rank": null,
+   "dense_rank": 2,
+   "rerank_score": -4.702
+  },
+  {
+   "chunk_id": "RISK-Viatris-2025#047",
+   "doc_id": "RISK-Viatris-2025",
+   "heading": null,
+   "text": "We operate in jurisdictions that have experienced corruption, bribery, pay-offs and other similar practices from time-to-time and, in certain circumstances, such practices may be local custom. We have implemented and trained relevant employees and third-party agents regarding internal control policies and procedures that mandate compliance with these anti-corruption laws. However, we cannot be certain that these policies and procedures will protect us against liability. There can be no assurance that our employees or other agents will not engage in such conduct for which we might be held responsible. If our employees or agents are found to have engaged in such practices, we could suffer severe criminal or civil penalties, reputational harm and other consequences that could have a material adverse effect on our business, financial condition, results of operations, cash flows, ability to pay dividends or repurchase shares, and/or stock price. Our competitors, including branded pharmaceutical companies, and/or other third parties, may allege that we or our suppliers are infringing upon their intellectual property, including in an \u201cat risk launch\u201d situation, which could result in substantial monetary damages, impact our ability to launch a product and/or our ability to continue marketing a product, and/or force us to expend substantial resources in resulting litigation, the outcome of which is uncertain. Companies that produce branded pharmaceutical products and other patent holders routinely bring litigation against entities selling or seeking regulatory approval to manufacture and market generic forms of their branded products, as well as other entities involved in the manufacture, supply, and other aspects relating to API and finished pharmaceutical products. These companies and other patent holders may allege patent infringement or other violations of intellectual property rights as the basis for filing suit against an applicant for a generic product as well as others who may be involved in some aspect of research, supply, production, distribution, testing, packaging or other processes. Litigation often involves significant expense and can delay or prevent introduction or sale of our generic products. If patents are held valid and infringed by our products in a particular jurisdiction, we and/or our supplier(s) or partner(s) may need to cease manufacturing and other activities, including but not limited to selling in that jurisdiction. We may also need to pay damages, surrender or withdraw the product, or destroy existing stock in that jurisdiction.",
+   "doc_type": "risk_factors",
+   "title": "Viatris Inc  (VTRS)  (CIK 0001792044)",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1792044/000179204425000008/vtrs-20241231.htm",
+   "registrant": "Viatris Inc  (VTRS)  (CIK 0001792044)",
+   "rrf_score": 0.01235,
+   "bm25_rank": null,
+   "dense_rank": 21,
+   "rerank_score": -5.739
+  },
+  {
+   "chunk_id": "RISK-Viatris-2025#015",
+   "doc_id": "RISK-Viatris-2025",
+   "heading": null,
+   "text": "Any failure or delay by Viatris, its suppliers of manufactured drug product, collaborators or licensees, in obtaining and maintaining regulatory approvals could adversely affect the marketing of our products and our ability to receive product revenue, license revenue or profit-sharing payments. Other Regulatory Requirements Viatris\u2019 business is subject to a wide range of various other federal, state, national, regional, provincial, non-governmental, and local agency rules and regulations. They focus on fraud and corruption, pricing and reimbursement, data privacy, and the environment, among many other considerations. For more information about certain of these regulations and the associated risks the Company faces, see Part I, Item 1A Risk Factors of this Form 10-K. Research and Development Viatris\u2019 R&D organization, which includes developers and regulatory and clinical experts, works collaboratively across the Company\u2019s different R&D centers around the world, which include technology-focused development sites and global R&D centers. Viatris\u2019 research, development and clinical platform, which includes regulatory activities, seeks to deliver new product opportunities across all of the Company\u2019s categories and markets and to evaluate opportunities to expand the scope of our existing product portfolio with a focus on development activities. The Company\u2019s product pipeline includes a variety of dosage forms, including oral solid dosage forms, transdermals, injectables, inhalation, and other delivery systems. While committed to generics and specialty products, over the last several years, a greater portion of the Company\u2019s investments has been focused on complex or difficult-to-formulate products, such as modified release or complex injectables such as glucagon, rather than on commodity products, such as conventional oral solid dosage forms. For example, the Company is working on a number of programs including the potential to be first-to-market for our generics of Abilify Maintena\u00ae, Injectafer\u00ae, Invega Trinza\u00ae, Ozempic\u00ae, Venofer\u00ae and Wegovy\u2122. The Company is also working with its partners on novel and/or complex products such as our biosimilar to BOTOX\u00ae (onabotulinumtoxinA).",
+   "doc_type": "risk_factors",
+   "title": "Viatris Inc  (VTRS)  (CIK 0001792044)",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1792044/000179204425000008/vtrs-20241231.htm",
+   "registrant": "Viatris Inc  (VTRS)  (CIK 0001792044)",
+   "rrf_score": 0.01587,
+   "bm25_rank": null,
+   "dense_rank": 3,
+   "rerank_score": -6.346
+  },
+  {
+   "chunk_id": "RISK-Viatris-2025#006",
+   "doc_id": "RISK-Viatris-2025",
+   "heading": null,
+   "text": "The Company\u2019s significant manufacturing, warehousing and distribution activities are located primarily in the U.S., Puerto Rico, Singapore, India, Australia, China, and certain EU countries, including Ireland. In addition, we maintain administrative facilities around the world. While many of these key facilities are owned, Viatris also leases certain facilities from third parties. The Company believes all its facilities are in good operating condition, the machinery and equipment are well-maintained, the facilities are suitable for their intended purposes, and they have capacities adequate for the current operations. Facilities and records related to our products are subject to periodic inspection by the FDA, the EMA and other regulatory authorities in jurisdictions where the Company\u2019s products are marketed. In addition, authorities often conduct pre-approval plant inspections to determine whether the Company\u2019s systems and processes comply with current GMP and other regulations, and clinical-trial reviews to evaluate regulatory compliance and data integrity. Our suppliers, contract manufacturers, clinical trial partners and other business partners are subject to similar regulations and periodic inspections. The Company remains committed to maintaining the highest quality manufacturing standards at its facilities around the world and to continuous assessment and improvement in a time of evolving industry dynamics and regulatory expectations. Following an inspection by the FDA at our oral finished dose manufacturing facility in Indore, India in 2024, the FDA has issued a warning letter, and an import alert related to this facility. The import alert affects 11 actively distributed products that will no longer be accepted into the U.S. until the warning letter is lifted. It makes exceptions, subject to certain conditions, for four products based on shortage concerns. Following recently concluded discussions with the FDA, the Company does not expect additional product exceptions to be granted by the FDA.",
+   "doc_type": "risk_factors",
+   "title": "Viatris Inc  (VTRS)  (CIK 0001792044)",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1792044/000179204425000008/vtrs-20241231.htm",
+   "registrant": "Viatris Inc  (VTRS)  (CIK 0001792044)",
+   "rrf_score": 0.01351,
+   "bm25_rank": null,
+   "dense_rank": 14,
+   "rerank_score": -7.743
+  },
+  {
+   "chunk_id": "RISK-Viatris-2025#031",
+   "doc_id": "RISK-Viatris-2025",
+   "heading": null,
+   "text": "In addition, certain of our products also face potential competition from products that may be developed in the future that could render our products uncompetitive or obsolete. For example, Viatris or other companies may develop medicines that treat the same indications targeted by our current products, and these medicines could be more effective than our current products or patients and physicians could prefer these medicines over our current medicines. The introduction of these new competing products could also have a negative impact on product sales. Other related factors that could affect our business include: \u2022 Competitors\u2019 products may be safer, more effective, more effectively marketed or sold, or have lower prices or better performance features than ours; \u2022 PBMs and other pharmaceutical manufacturers may utilize contracting strategies that could decrease utilization of or otherwise negatively impact our products; \u2022 Vertical integration of pharmacies and large purchasing organizations or consolidation among distribution outlets; and \u2022 Our sales have suffered and may suffer in the future as a result of changes in consumer demand for our products, including those related to fluctuations in consumer buying patterns tied to seasonality or other factors, willingness of customers to switch among products of different pharmaceutical manufacturers, importation by consumers or the introduction of new products by competitors. The occurrence of any of the above risks could have an adverse effect on our business, financial condition, results of operations, cash flows, ability to pay dividends or repurchase shares, and/or stock price. A relatively small group of products may represent a significant portion of our revenues, net sales, gross profit, or net earnings from time to time.",
+   "doc_type": "risk_factors",
+   "title": "Viatris Inc  (VTRS)  (CIK 0001792044)",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1792044/000179204425000008/vtrs-20241231.htm",
+   "registrant": "Viatris Inc  (VTRS)  (CIK 0001792044)",
+   "rrf_score": 0.01389,
+   "bm25_rank": null,
+   "dense_rank": 12,
+   "rerank_score": -8.571
+  },
+  {
+   "chunk_id": "RISK-Viatris-2025#007",
+   "doc_id": "RISK-Viatris-2025",
+   "heading": null,
+   "text": "Following the substance of FDA\u2019s original inspection observations, the Company immediately implemented a comprehensive remediation plan at the site. The necessary corrective and preventive actions are well underway, including but not limited to related personnel actions. Additionally, we have engaged independent third-party subject matter experts to support the remediation plan. We have been in regular communication with FDA during this process and will continue to work to ensure that the FDA is satisfied with the steps we have taken to resolve all the points raised. Our responses to the warning letter and import alert were submitted within the required time periods. While product continues to be shipped from the Indore facility to markets outside the U.S., some impact in other markets, including the ARV business in Emerging Markets and select generic products in Europe, is anticipated. The Company currently estimates the negative impact to 2025 total revenues to be approximately $500 million and to 2025 earnings from operations to be approximately $385 million. We take very seriously our continued and comprehensive oversight of our entire manufacturing network. Patient safety remains our primary and unwavering focus. We will work closely with our customers to mitigate any possible supply disruptions and meet the needs of the patients we serve. For additional information, see Part I, Item 1A Risk Factors - \u201c The pharmaceutical industry is heavily regulated, and we face significant costs and uncertainties associated with our efforts to comply with applicable laws and regulations. \u201d of this Form 10-K. Customers and Marketing",
+   "doc_type": "risk_factors",
+   "title": "Viatris Inc  (VTRS)  (CIK 0001792044)",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1792044/000179204425000008/vtrs-20241231.htm",
+   "registrant": "Viatris Inc  (VTRS)  (CIK 0001792044)",
+   "rrf_score": 0.01493,
+   "bm25_rank": null,
+   "dense_rank": 7,
+   "rerank_score": -8.621
+  },
+  {
+   "chunk_id": "RISK-Viatris-2025#013",
+   "doc_id": "RISK-Viatris-2025",
+   "heading": null,
+   "text": "Significant products sold by the Developed Markets segment include Lyrica\u00ae, Lipitor\u00ae, Creon\u00ae, Influvac\u00ae, Wixela Inhub\u00ae, EpiPen\u00ae Auto-Injector, Fraxiparine\u00ae, and Yupelri\u00ae. New product launches are an important growth driver. Important recent launches include Breyna\u2122 and lisdexamfetamine in the U.S., and Rivaroxaban in certain European markets. While Viatris\u2019 U.S. customer base is extensive, it comprises a small number of very large firms as the pharmaceutical industry has undergone tremendous change and consolidation. Viatris believes it is well positioned to serve such customers in the Developed Markets due to the scale it has built in terms of R&D, supply chain, and portfolio breadth. 15 Table of Contents Greater China The Greater China segment includes our operations in mainland China, Taiwan, and Hong Kong. The Viatris Greater China portfolio predominantly consists of branded LOE products. In China, the recent healthcare reform measures are aimed at controlling the overall healthcare costs, while providing better and broader care to the population. Healthcare spending is expected to increase in-line with GDP growth. The VBP policy for LOE molecules is now in its sixth year and includes approximately 400 molecules. All major Viatris brands are included in the VBP molecule lists. The Company has re-balanced its business to expand its focus on the retail pharmacy and e-commerce channels while maintaining its presence in the hospital channel. Healthcare consumerism, increased spending power, and demand for premium medical products have generated strong growth in these new channels and partially absorbed the reductions seen in the hospital channel due to VBP. Additional pricing and volume pressure for pharmaceutical products sold in the hospital channel is expected to continue during 2025 and could negatively impact the Company\u2019s results of operations. For additional information, see Part I, Item 1A Risk Factors - \u201c We have and may continue to experience pressure on the pricing of and reimbursements for certain of our products due to pricing controls, social or government pressure to lower the cost of drugs, and consolidation across the supply chain. \u201d of this Form 10-K.",
+   "doc_type": "risk_factors",
+   "title": "Viatris Inc  (VTRS)  (CIK 0001792044)",
+   "source_url": "https://www.sec.gov/Archives/edgar/data/1792044/000179204425000008/vtrs-20241231.htm",
+   "registrant": "Viatris Inc  (VTRS)  (CIK 0001792044)",
+   "rrf_score": 0.02568,
+   "bm25_rank": 21,
+   "dense_rank": 15,
+   "rerank_score": -8.821
+  }
+ ],
+ "plans": [
+  [
+   "top_recall_firms",
+   {
+    "metrics": [
+     "recall_count"
+    ],
+    "measures": [],
+    "grain": "",
+    "dimensions": [
+     "firm"
+    ],
+    "filters": [
+     {
+      "field": "recall_date",
+      "op": ">=",
+      "value": "2024-01-01"
+     }
+    ],
+    "order_by": "recall_count",
+    "descending": true,
+    "include_unmatched": false,
+    "limit": 25
+   }
+  ]
+ ],
+ "trace": {
+  "question": "which firms have the most recalls since 2024 and what do their risk factor filings say about manufacturing quality",
+  "qid": "453badd4be11",
+  "stage": [
+   {
+    "node": "gate",
+    "normalized": "which firms have the most recalls since 2024 and what do their risk factor filings say about manufacturing quality",
+    "question": "which firms have the most recalls since 2024 and what do their risk factor filings say about manufacturing quality",
+    "mentions": [],
+    "rewritten_from_history": false,
+    "answers_clarification": false,
+    "chosen_option": 0,
+    "notes": [
+     "Compound question in scope; on-topic covering recalls and risk factor filings."
+    ]
+   },
+   {
+    "node": "linker",
+    "mentions": []
+   },
+   {
+    "node": "planner",
+    "nodes": [
+     {
+      "id": "top_recall_firms",
+      "kind": "sql",
+      "question": "Which firms have the most recalls since 2024?",
+      "depends_on": [],
+      "subjects": [
+       "recalls",
+       "firms"
+      ],
+      "mentions": []
+     },
+     {
+      "id": "quality_risk_factors",
+      "kind": "docs",
+      "question": "What do those firms' risk factor filings say about manufacturing quality?",
+      "depends_on": [
+       "top_recall_firms"
+      ],
+      "subjects": [],
+      "mentions": []
+     }
+    ],
+    "levels": [
+     [
+      "top_recall_firms"
+     ],
+     [
+      "quality_risk_factors"
+     ]
+    ],
+    "notes": "Identify top recall firms first, then retrieve their manufacturing quality disclosures from risk factor documents.",
+    "attempt": 0
+   },
+   {
+    "node": "executor",
+    "waves": [
+     {
+      "level": 0,
+      "ran": [
+       "top_recall_firms"
+      ],
+      "skipped": []
+     },
+     {
+      "level": 1,
+      "ran": [
+       "quality_risk_factors"
+      ],
+      "skipped": []
+     }
+    ],
+    "nodes": {
+     "top_recall_firms": {
+      "attempts": [],
+      "catalogue": {
+       "stuffed": true,
+       "grain": null,
+       "tables": [
+        "chunks",
+        "documents",
+        "firms",
+        "products",
+        "recalls",
+        "shortages"
+       ],
+       "metrics": [
+        "shortage_count",
+        "current_shortage_count",
+        "avg_shortage_days",
+        "reason_given_rate",
+        "recall_count",
+        "class_i_recall_count",
+        "avg_recall_days_open"
+       ],
+       "measure_columns": [
+        "chunks.chunk_id",
+        "chunks.doc_id",
+        "chunks.heading",
+        "chunks.n_words",
+        "chunks.ord",
+        "chunks.text",
+        "documents.cik",
+        "documents.doc_id",
+        "documents.doc_type",
+        "documents.file_date",
+        "documents.firm_id",
+        "documents.n_chunks",
+        "documents.n_words",
+        "documents.registrant",
+        "documents.source_url",
+        "documents.title",
+        "firms.cik",
+        "firms.firm_id",
+        "firms.is_registrant",
+        "firms.n_aliases",
+        "firms.name",
+        "firms.norm_name",
+        "firms.parent",
+        "products.brand_name",
+        "products.dosage_form",
+        "products.firm_id",
+        "products.generic_name",
+        "products.labeler_code",
+        "products.labeler_name",
+        "products.marketing_category",
+        "products.marketing_start_date",
+        "products.norm_drug",
+        "products.product_ndc",
+        "products.product_type",
+        "products.route",
+        "recalls.center_classification_date",
+        "recalls.city",
+        "recalls.classification",
+        "recalls.country",
+        "recalls.distribution_pattern",
+        "recalls.firm_id",
+        "recalls.norm_drug",
+        "recalls.product_description",
+        "recalls.product_quantity",
+        "recalls.reason_for_recall",
+        "recalls.recall_initiation_date",
+        "recalls.recall_number",
+        "recalls.recalling_firm",
+        "recalls.report_date",
+        "recalls.state",
+        "recalls.status",
+        "recalls.termination_date",
+        "recalls.voluntary_mandated",
+        "shortages.availability",
+        "shortages.company_name",
+        "shortages.dosage_form",
+        "shortages.firm_id",
+        "shortages.generic_name",
+        "shortages.initial_posting_date",
+        "shortages.labeler_code",
+        "shortages.norm_drug",
+        "shortages.package_ndc",
+        "shortages.presentation",
+        "shortages.shortage_id",
+        "shortages.shortage_reason",
+        "shortages.status",
+        "shortages.therapeutic_category",
+        "shortages.update_date",
+        "shortages.update_type"
+       ],
+       "dimensions": [
+        "firm",
+        "firm_id",
+        "parent",
+        "is_registrant",
+        "status",
+        "therapeutic_category",
+        "dosage_form",
+        "drug",
+        "generic_name",
+        "shortage_reason",
+        "posting_year",
+        "classification",
+        "recall_status",
+        "recall_firm",
+        "state",
+        "country",
+        "recall_year",
+        "voluntary_mandated",
+        "product_type",
+        "marketing_category",
+        "doc_type",
+        "registrant"
+       ],
+       "filters": [
+        "firm",
+        "firm_id",
+        "firm_norm",
+        "parent",
+        "is_registrant",
+        "status",
+        "drug",
+        "generic_name",
+        "dosage_form",
+        "therapeutic_category",
+        "shortage_reason",
+        "posting_date",
+        "update_date",
+        "classification",
+        "recall_status",
+        "recall_firm",
+        "recall_reason",
+        "recall_drug",
+        "state",
+        "country",
+        "recall_date",
+        "termination_date",
+        "product_type",
+        "marketing_category",
+        "labeler_code",
+        "doc_type",
+        "registrant",
+        "cik",
+        "voluntary_mandated",
+        "posting_year",
+        "recall_year"
+       ],
+       "subjects": [
+        "recalls",
+        "firms"
+       ]
+      },
+      "plan": {
+       "metrics": [
+        "recall_count"
+       ],
+       "measures": [],
+       "grain": "",
+       "dimensions": [
+        "firm"
+       ],
+       "filters": [
+        {
+         "field": "recall_date",
+         "op": ">=",
+         "value": "2024-01-01"
+        }
+       ],
+       "order_by": "recall_count",
+       "descending": true,
+       "include_unmatched": false,
+       "limit": 25
+      },
+      "sql": "SELECT firms.name AS firm, COUNT(*) AS recall_count\nFROM recalls\n  LEFT JOIN firms ON recalls.firm_id = firms.firm_id\nWHERE recalls.recall_initiation_date >= ?\nGROUP BY firms.name\nORDER BY recall_count DESC\nLIMIT 25",
+      "params": [
+       "2024-01-01"
+      ],
+      "meta": {
+       "grain": "recalls",
+       "joins": [
+        "firms"
+       ],
+       "fanned_out": [],
+       "include_unmatched": false,
+       "dimensions": [
+        "firm"
+       ],
+       "metrics": [
+        "recall_count"
+       ],
+       "measures": []
+      },
+      "row_count": 25,
+      "notes": "ranking firms by recall count filtered to 2024 onwards; use resolved firm entity to avoid splitting one company across multiple rows",
+      "repairs": 0
+     },
+     "quality_risk_factors": {
+      "query": "What do those firms' risk factor filings say about manufacturing quality?",
+      "scoped_to": [
+       "Glenmark Pharmaceuticals Inc., USA",
+       "GenoGenix  LLC",
+       "Sun Pharmaceutical Industries Limited",
+       "Zydus Pharmaceuticals (USA) Inc",
+       "Fresenius Kabi Compounding, LLC",
+       "Amerisource Health Services LLC",
+       "Teva Pharmaceuticals USA, Inc.",
+       "The Harvard Drug Group LLC dba Major Pharmaceuticals and Rugby Laboratories",
+       "GOLD STAR DISTRIBUTION INC",
+       "F.H. INVESTMENTS, Inc. (dba Asteria Health)",
+       "Dr Reddy's Laboratories Limited",
+       "Lupin Pharmaceuticals, Inc.",
+       "Guardian Drug Co. Inc.",
+       "Cipla USA, Inc.",
+       "Breckenridge Pharmaceutical, Inc.",
+       "Ascend Laboratories, LLC",
+       "DermaRite Industries, LLC",
+       "ACME UNITED CORPORATION",
+       "Keystone Laboratories Inc",
+       "KENIL HEALTHCARE PRIVATE LIMITED",
+       "CareFusion 213, LLC",
+       "Avkare Incorporated",
+       "ACCORD HEALTHCARE, INC.",
+       "Viatris, Inc.",
+       "Imprimis NJOF, LLC"
+      ],
+      "hits_before_scope": 48,
+      "scope_matched": true,
+      "reranked": true,
+      "rerank_changed_top_k": true,
+      "hits": 8,
+      "chunk_ids": [
+       "RISK-Viatris-2025#037",
+       "RISK-Viatris-2025#019",
+       "RISK-Viatris-2025#047",
+       "RISK-Viatris-2025#015",
+       "RISK-Viatris-2025#006",
+       "RISK-Viatris-2025#031",
+       "RISK-Viatris-2025#007",
+       "RISK-Viatris-2025#013"
+      ]
+     }
+    },
+    "failures": {},
+    "engine": "langgraph",
+    "attempt": 0
+   },
+   {
+    "node": "synthesizer",
+    "tables_inserted": [],
+    "unknown_tables": [],
+    "hallucinated_citations": [],
+    "appended_unreferenced": [
+     "top_recall_firms"
+    ],
+    "unsupported_passages_caveat": true,
+    "passages_answer_question": false,
+    "raw": {
+     "answer": "The firms with the most recalls since 2024 are shown in the table below. However, the risk factor filings available are only from Viatris Inc., which does not appear among the top recall firms. Viatris's risk disclosures address quality generally\u2014acknowledging that internal quality programs may not prevent future non-compliance and that the company has implemented remediation plans following FDA inspection observations\u2014but there is no specific information about manufacturing quality risk factors from the firms that lead in recall volume.",
+     "tables_used": [
+      "top_recall_firms"
+     ],
+     "citations_used": [
+      "RISK-Viatris-2025#037",
+      "RISK-Viatris-2025#007"
+     ],
+     "passages_answer_question": false,
+     "unsupported_note": "Risk factor filings for the top recall firms were not retrieved."
+    }
+   }
+  ]
+ },
+ "route": "docs+sql"
+}

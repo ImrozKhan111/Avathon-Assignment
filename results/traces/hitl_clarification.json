@@ -1,0 +1,427 @@
+{
+ "scenario": "human-in-the-loop: the system stops, the user chooses, the run resumes",
+ "turn_1": {
+  "question": "how many recalls has Endo had since 2024",
+  "ok": false,
+  "code": "E_CLARIFY",
+  "answer": "\"Endo\" matches more than one firm equally well. Which did you mean?",
+  "options": [
+   {
+    "firm_id": "FIRM-endo-pharmaceuticals-inc",
+    "name": "Endo Pharmaceuticals, Inc.",
+    "score": 1.0
+   },
+   {
+    "firm_id": "FIRM-endo-usa-inc",
+    "name": "ENDO USA, Inc.",
+    "score": 1.0
+   }
+  ],
+  "trace": {
+   "question": "how many recalls has Endo had since 2024",
+   "qid": "0a3f24c1dc4a",
+   "stage": [
+    {
+     "node": "gate",
+     "normalized": "how many recalls has Endo had since 2024",
+     "question": "how many recalls has Endo had since 2024",
+     "mentions": [
+      "Endo"
+     ],
+     "rewritten_from_history": false,
+     "answers_clarification": false,
+     "chosen_option": 0,
+     "notes": []
+    },
+    {
+     "node": "linker",
+     "mentions": [
+      {
+       "surface": "Endo",
+       "status": "ambiguous",
+       "best": "FIRM-endo-pharmaceuticals-inc",
+       "score": 1.0,
+       "how": [
+        "exact:endo~endo"
+       ],
+       "candidates": [
+        "FIRM-endo-pharmaceuticals-inc",
+        "FIRM-endo-usa-inc"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "error",
+     "code": "E_CLARIFY",
+     "context": {
+      "agent": "entity_linker",
+      "node": null,
+      "question": "\"Endo\" matches more than one firm equally well. Which did you mean?",
+      "options": [
+       {
+        "firm_id": "FIRM-endo-pharmaceuticals-inc",
+        "name": "Endo Pharmaceuticals, Inc.",
+        "score": 1.0
+       },
+       {
+        "firm_id": "FIRM-endo-usa-inc",
+        "name": "ENDO USA, Inc.",
+        "score": 1.0
+       }
+      ],
+      "surface": "Endo",
+      "status": "ambiguous"
+     }
+    }
+   ]
+  }
+ },
+ "turn_2": {
+  "question": "ENDO USA, Inc.",
+  "ok": true,
+  "answer": "Since 2024, Endo has had \n\n  recall_count\n  ------------\n  11          \n\n recalls.",
+  "tables": {
+   "endo_recalls": [
+    {
+     "recall_count": 11
+    }
+   ]
+  },
+  "citations": [],
+  "plans": [
+   [
+    "endo_recalls",
+    {
+     "metrics": [
+      "recall_count"
+     ],
+     "measures": [],
+     "grain": "",
+     "dimensions": [],
+     "filters": [
+      {
+       "field": "firm_id",
+       "op": "=",
+       "value": "FIRM-endo-usa-inc"
+      },
+      {
+       "field": "recall_date",
+       "op": ">=",
+       "value": "2024-01-01"
+      }
+     ],
+     "order_by": null,
+     "descending": true,
+     "include_unmatched": false,
+     "limit": 1
+    }
+   ]
+  ],
+  "trace": {
+   "question": "ENDO USA, Inc.",
+   "qid": "c8fd48b74c54",
+   "stage": [
+    {
+     "node": "gate",
+     "normalized": "ENDO USA, Inc.",
+     "question": "how many recalls has Endo had since 2024",
+     "mentions": [
+      "Endo"
+     ],
+     "rewritten_from_history": false,
+     "answers_clarification": true,
+     "chosen_option": 2,
+     "notes": [
+      "User named option 2 (ENDO USA, Inc.) verbatim from the clarification list."
+     ]
+    },
+    {
+     "node": "linker",
+     "resumed": true,
+     "mentions": [
+      {
+       "surface": "Endo",
+       "status": "resolved",
+       "best": "FIRM-endo-usa-inc",
+       "score": 1.0,
+       "how": [
+        "user:clarification~chosen from the offered options"
+       ],
+       "candidates": [
+        "FIRM-endo-usa-inc"
+       ]
+      }
+     ]
+    },
+    {
+     "node": "session",
+     "closed_clarifications": 1
+    },
+    {
+     "node": "planner",
+     "nodes": [
+      {
+       "id": "endo_recalls",
+       "kind": "sql",
+       "question": "how many recalls has Endo had since 2024",
+       "depends_on": [],
+       "subjects": [
+        "recalls",
+        "firms"
+       ],
+       "mentions": [
+        "Endo"
+       ]
+      }
+     ],
+     "levels": [
+      [
+       "endo_recalls"
+      ]
+     ],
+     "notes": "single sql node to count recall records for Endo from 2024 onward",
+     "attempt": 0
+    },
+    {
+     "node": "executor",
+     "waves": [
+      {
+       "level": 0,
+       "ran": [
+        "endo_recalls"
+       ],
+       "skipped": []
+      }
+     ],
+     "nodes": {
+      "endo_recalls": {
+       "attempts": [],
+       "catalogue": {
+        "stuffed": true,
+        "grain": null,
+        "tables": [
+         "chunks",
+         "documents",
+         "firms",
+         "products",
+         "recalls",
+         "shortages"
+        ],
+        "metrics": [
+         "shortage_count",
+         "current_shortage_count",
+         "avg_shortage_days",
+         "reason_given_rate",
+         "recall_count",
+         "class_i_recall_count",
+         "avg_recall_days_open"
+        ],
+        "measure_columns": [
+         "chunks.chunk_id",
+         "chunks.doc_id",
+         "chunks.heading",
+         "chunks.n_words",
+         "chunks.ord",
+         "chunks.text",
+         "documents.cik",
+         "documents.doc_id",
+         "documents.doc_type",
+         "documents.file_date",
+         "documents.firm_id",
+         "documents.n_chunks",
+         "documents.n_words",
+         "documents.registrant",
+         "documents.source_url",
+         "documents.title",
+         "firms.cik",
+         "firms.firm_id",
+         "firms.is_registrant",
+         "firms.n_aliases",
+         "firms.name",
+         "firms.norm_name",
+         "firms.parent",
+         "products.brand_name",
+         "products.dosage_form",
+         "products.firm_id",
+         "products.generic_name",
+         "products.labeler_code",
+         "products.labeler_name",
+         "products.marketing_category",
+         "products.marketing_start_date",
+         "products.norm_drug",
+         "products.product_ndc",
+         "products.product_type",
+         "products.route",
+         "recalls.center_classification_date",
+         "recalls.city",
+         "recalls.classification",
+         "recalls.country",
+         "recalls.distribution_pattern",
+         "recalls.firm_id",
+         "recalls.norm_drug",
+         "recalls.product_description",
+         "recalls.product_quantity",
+         "recalls.reason_for_recall",
+         "recalls.recall_initiation_date",
+         "recalls.recall_number",
+         "recalls.recalling_firm",
+         "recalls.report_date",
+         "recalls.state",
+         "recalls.status",
+         "recalls.termination_date",
+         "recalls.voluntary_mandated",
+         "shortages.availability",
+         "shortages.company_name",
+         "shortages.dosage_form",
+         "shortages.firm_id",
+         "shortages.generic_name",
+         "shortages.initial_posting_date",
+         "shortages.labeler_code",
+         "shortages.norm_drug",
+         "shortages.package_ndc",
+         "shortages.presentation",
+         "shortages.shortage_id",
+         "shortages.shortage_reason",
+         "shortages.status",
+         "shortages.therapeutic_category",
+         "shortages.update_date",
+         "shortages.update_type"
+        ],
+        "dimensions": [
+         "firm",
+         "firm_id",
+         "parent",
+         "is_registrant",
+         "status",
+         "therapeutic_category",
+         "dosage_form",
+         "drug",
+         "generic_name",
+         "shortage_reason",
+         "posting_year",
+         "classification",
+         "recall_status",
+         "recall_firm",
+         "state",
+         "country",
+         "recall_year",
+         "voluntary_mandated",
+         "product_type",
+         "marketing_category",
+         "doc_type",
+         "registrant"
+        ],
+        "filters": [
+         "firm",
+         "firm_id",
+         "firm_norm",
+         "parent",
+         "is_registrant",
+         "status",
+         "drug",
+         "generic_name",
+         "dosage_form",
+         "therapeutic_category",
+         "shortage_reason",
+         "posting_date",
+         "update_date",
+         "classification",
+         "recall_status",
+         "recall_firm",
+         "recall_reason",
+         "recall_drug",
+         "state",
+         "country",
+         "recall_date",
+         "termination_date",
+         "product_type",
+         "marketing_category",
+         "labeler_code",
+         "doc_type",
+         "registrant",
+         "cik",
+         "voluntary_mandated",
+         "posting_year",
+         "recall_year"
+        ],
+        "subjects": [
+         "recalls",
+         "firms"
+        ]
+       },
+       "plan": {
+        "metrics": [
+         "recall_count"
+        ],
+        "measures": [],
+        "grain": "",
+        "dimensions": [],
+        "filters": [
+         {
+          "field": "firm_id",
+          "op": "=",
+          "value": "FIRM-endo-usa-inc"
+         },
+         {
+          "field": "recall_date",
+          "op": ">=",
+          "value": "2024-01-01"
+         }
+        ],
+        "order_by": null,
+        "descending": true,
+        "include_unmatched": false,
+        "limit": 1
+       },
+       "sql": "SELECT COUNT(*) AS recall_count\nFROM recalls\n  LEFT JOIN firms ON recalls.firm_id = firms.firm_id\nWHERE firms.firm_id = ? AND recalls.recall_initiation_date >= ?\nLIMIT 1",
+       "params": [
+        "FIRM-endo-usa-inc",
+        "2024-01-01"
+       ],
+       "meta": {
+        "grain": "recalls",
+        "joins": [
+         "firms"
+        ],
+        "fanned_out": [],
+        "include_unmatched": false,
+        "dimensions": [],
+        "metrics": [
+         "recall_count"
+        ],
+        "measures": []
+       },
+       "row_count": 1,
+       "notes": "single number for one resolved firm since 2024; recall_count counts all recalls initiated on or after 2024-01-01",
+       "repairs": 0
+      }
+     },
+     "failures": {},
+     "engine": "langgraph",
+     "attempt": 0
+    },
+    {
+     "node": "synthesizer",
+     "tables_inserted": [
+      "endo_recalls"
+     ],
+     "unknown_tables": [],
+     "hallucinated_citations": [],
+     "appended_unreferenced": [],
+     "passages_answer_question": true,
+     "raw": {
+      "answer": "Since 2024, Endo has had {{table:endo_recalls}} recalls.",
+      "tables_used": [
+       "endo_recalls"
+      ],
+      "citations_used": [],
+      "passages_answer_question": true,
+      "unsupported_note": ""
+     }
+    }
+   ]
+  },
+  "route": "sql"
+ }
+}

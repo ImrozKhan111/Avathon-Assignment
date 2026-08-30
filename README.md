@@ -13,7 +13,7 @@
 | **Orchestration** | LangGraph — `Send` fan-out for the typed DAG, `interrupt()` + a SQLite checkpointer for clarifications. The offline build never imports it. |
 | **Architecture** | [`write-up/architecture.svg`](write-up/architecture.svg) — build time, the artefacts it produces, and which agent reads which |
 | **Write-up** | [`write-up/WRITE_UP.md`](write-up/WRITE_UP.md) — the 1–2 page technical write-up |
-| **Traces** | [`results/`](results/) — full agent interaction traces, one success and two failure paths |
+| **Traces** | [`results/`](results/) — full agent interaction traces: a dependent two-node question, the human-in-the-loop clarification, and two failure paths |
 | **Message schema** | [`docs/MESSAGE_SCHEMA.md`](docs/MESSAGE_SCHEMA.md) — every inter-agent message, typed, with example payloads |
 | **Module map** | [`docs/MODULE_MAP.md`](docs/MODULE_MAP.md) — generated from the import graph: what runs per question vs. offline |
 | **Video** | *(link to be added)* |
