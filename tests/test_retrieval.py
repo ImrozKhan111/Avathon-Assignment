@@ -33,16 +33,17 @@ def test_rrf_rewards_agreement():
     assert top_in_both[0][0] == "x"
 
 
-def test_bm25_finds_exact_legal_phrasing(retriever):
-    """The token-matching half: an exact clause phrase should surface the clause."""
-    hits = retriever.search("termination for material breach cure period", k=5)
+def test_bm25_finds_exact_regulatory_phrasing(retriever):
+    """The token-matching half: a phrase that occurs verbatim should surface the passage
+    that has it. Asserted on the TEXT rather than the heading — an Item 1A extract is
+    flattened prose and declares no headings, so there is nothing else to check against."""
+    hits = retriever.search("current good manufacturing practice", k=5)
     assert hits
-    headings = " ".join((h["heading"] or "") for h in hits).lower()
-    assert "termination" in headings or "breach" in headings
+    assert any("good manufacturing practice" in h["text"].lower() for h in hits)
 
 
 def test_hybrid_surfaces_a_chunk_bm25_ranks_poorly(retriever):
-    """Sole-source language occurs in only 2 of ~1,240 chunks, and the passage that has it
+    """Sole-source language occurs in only a handful of the 207 chunks, and the passage
     ("...the supply of which is currently from a sole supplier") is ranked 7th by BM25 —
     outside a top-5 cut. The dense side ranks it 3rd, and fusion pulls it into range.
 
@@ -68,7 +69,7 @@ def test_full_paraphrase_bridge_needs_a_real_embedder(retriever):
 def test_hybrid_beats_either_half_alone(retriever):
     """Fusion must actually change the ordering; if the two retrievers always agreed there
     would be no reason to run both."""
-    q = "what is the remedy if a supplier delivers late"
+    q = "what happens if a manufacturing site fails an inspection"
     hits = retriever.search(q, k=8)
     divergent = [h for h in hits
                  if h["bm25_rank"] is not None and h["dense_rank"] is not None
@@ -87,5 +88,5 @@ def test_every_hit_is_traceable_to_a_real_source(retriever):
     """A citation is only useful if it resolves back to a document a human can open."""
     for h in retriever.search("sterility assurance failures", k=5):
         assert h["chunk_id"] and h["doc_id"]
-        assert h["doc_type"] in ("supply_agreement", "risk_factors", "warning_letter")
+        assert h["doc_type"] in ("risk_factors", "warning_letter")
         assert h["text"].strip()

@@ -1,21 +1,31 @@
 """Retrieval questions phrased the way a person asks them, with objective ground truth.
 
-The existing document cases score whether the right DOC TYPE comes back, which every
-retriever passes, so they cannot tell one apart from another. These score whether the right
-SECTION comes back, and the truth comes from the document's own heading rather than from
-anyone's judgement about relevance.
+The document cases in `docs_cases.py` score whether the right DOC TYPE comes back. With one
+doc type in the corpus that check is now vacuous, and it never separated one retriever from
+another anyway. These score whether the right PASSAGE comes back.
 
-Each question deliberately avoids the vocabulary of the section that answers it. "Can the
-buyer end the deal early" must find a TERMINATION clause without containing the word, which
-is exactly the gap a lexical index cannot close and a pretrained embedder can.
+Ground truth is a regex over the answering passage's TEXT, and each question is written to
+share no vocabulary with it: "what if only one company can make an ingredient" has to find
+`sole source` without containing the phrase. That is exactly the gap a lexical index cannot
+close and a pretrained embedder can, so the comparison between BM25, embeddings and their
+fusion is a real one rather than a formality.
 
-    (question, regex the answering chunk's heading must match)
+The patterns are narrow on purpose — each matches between three and ten of the 207 chunks,
+so recall@5 is not something a retriever can stumble into.
+
+    (question, regex the answering chunk's text must match)
 """
 PARAPHRASE_CASES = [
-    ("can the buyer end the deal early",                  r"TERMINAT"),
-    ("who pays if the medicine hurts a patient",           r"INDEMNIT|INDEMNIF"),
-    ("may the customer come and check the factory",        r"INSPECT|AUDIT"),
-    ("is this supplier the only one allowed to sell it",   r"EXCLUSIV"),
-    ("who owns the machines used to make it",              r"OWNERSHIP OF EQUIPMENT"),
-    ("must they keep our information private",             r"^\d*\.?\s*CONFIDENTIALITY"),
+    ("what if only one company can make an ingredient",
+     r"(?i)sole source|single source|sole supplier|only source"),
+    ("who pays if a patient is harmed by the medicine",
+     r"(?i)product liability"),
+    ("fake versions of their medicine being sold",
+     r"(?i)counterfeit"),
+    ("dangers of making things abroad",
+     r"(?i)outside the United States|foreign (manufactur|suppl)"),
+    ("what if ingredients get more expensive",
+     r"(?i)cost of raw material|raw material (price|cost)"),
+    ("someone breaking into their computer systems",
+     r"(?i)cyber|information security|data breach"),
 ]

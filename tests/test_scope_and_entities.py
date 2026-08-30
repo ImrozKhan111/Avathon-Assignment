@@ -47,12 +47,12 @@ def test_a_firm_that_filed_documents_is_answered_from_ITS_OWN(con):
 
 
 def test_a_firm_that_filed_NOTHING_still_reaches_passages_about_it(con):
-    """The case mention-scoping exists for, and which authorship must not break. Baxter
-    appears in 65 contract passages and filed none of the documents, so filer-scoping alone
-    would return nothing and the answer would be about other companies."""
+    """The case mention-scoping exists for, and which authorship must not break. Sandoz files
+    nothing in this corpus but is NAMED in other companies' risk factors, so filer-scoping
+    alone would return nothing and the answer would be about whoever else ranked well."""
     every = [r[0] for r in con.execute("SELECT chunk_id FROM chunks")]
     out = DocsAgent(_Retriever(every), k=5, con=con).run(
-        "termination", firm_ids=["FIRM-baxter-healthcare"])
+        "supply disruption", firm_ids=["FIRM-sandoz-inc"])
     assert out["trace"]["scoped_by"] == "mentions"
     assert out["citations"]
 

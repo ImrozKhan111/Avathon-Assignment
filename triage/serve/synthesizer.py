@@ -152,12 +152,13 @@ def substitute(text: str, tables: dict[str, list[dict]],
 def temporal_caveat(con, tables: dict, citations: list[dict]) -> str:
     """A warning the answer must carry when its two halves come from different decades.
 
-    THE DEFECT THIS FIXES. The two sources are on unrelated clocks. Every supply agreement in
-    this corpus was filed between 2001 and 2006; the shortage feed does not begin until 2012.
-    So "Hospira has 195 shortages, and its contract says X about termination" joins a 2026
-    fact to a document that predates the entire feed — fluent, sourced, and quietly
-    misleading if read as the contract governing that shortage. It is a fair answer about
-    what obligations look like in this genre and a wrong one about this event.
+    THE DEFECT THIS FIXES. Two sources can be on unrelated clocks. This corpus once held
+    supply agreements filed 2001–2006, while the shortage feed does not begin until 2012, so
+    "Hospira has 195 shortages, and its contract says X about termination" joined a 2026 fact
+    to a document predating the entire feed — fluent, sourced, and quietly misleading. Those
+    documents have been removed and this no longer fires on the current corpus; the guard
+    stays because the failure belongs to joining sources rather than to that one corpus, and
+    the next document set added here could reintroduce it without anyone noticing.
 
     Deterministic, and computed from the DOCUMENTS ACTUALLY CITED rather than from the
     corpus as a whole, so it says something specific or nothing. Left to the model this would
@@ -188,7 +189,7 @@ def temporal_caveat(con, tables: dict, citations: list[dict]) -> str:
     return (f"\n\nNote on dates: the figures above come from FDA records beginning "
             f"{feed_start[:4]}, while the document text is from {doc_lo[:4]}"
             f"{'' if doc_lo[:4] == doc_hi[:4] else f'–{doc_hi[:4]}'} — entirely before that "
-            f"period. Read the passages as evidence of what these agreements typically say, "
+            f"period. Read the passages as evidence of what documents of this kind say, "
             f"not as the terms governing the events counted here.")
 
 

@@ -2,7 +2,10 @@
 
 WHY THIS EXISTS. Everything downstream of the corpus was tested — the compiler, the fan-out
 check, the join planner, the entity linker. The PREMISE was not: that the structured and
-unstructured halves meet at all. They barely do, and it took a reader asking to find out.
+unstructured halves meet at all. They barely did, and it took a reader asking to find out.
+The supply agreements that failed this audit outright — filed 2001-2006, six years before the
+shortage feed begins, and belonging to third parties — have since been removed. What is left
+overlaps in time; whether it overlaps in COMPANIES is still worth checking every build.
 
 So this reports the shape of the data against the claims, with no interpretation and nothing
 to take on faith. Every number is a query you can read. Run it before believing any framing,
@@ -36,25 +39,24 @@ def main() -> int:
         print(f"  {dt:<11}{n:>7,} docs   {lo} to {hi}")
 
     rule("2. DO THE TWO HALVES OVERLAP IN TIME?")
-    newest = q("SELECT MAX(file_date) FROM documents WHERE doc_type='supply_agreement'")[0][0]
+    lo, hi = q("SELECT MIN(file_date), MAX(file_date) FROM documents")[0]
     first = q("SELECT MIN(initial_posting_date) FROM shortages")[0][0]
-    print(f"  newest supply agreement   {newest}")
-    print(f"  first shortage record     {first}")
-    print(f"  -> {'NO OVERLAP' if newest < first else 'overlap'}: every contract predates the "
-          f"entire shortage feed" if newest < first else "  -> they overlap")
+    last = q("SELECT MAX(initial_posting_date) FROM shortages")[0][0]
+    print(f"  documents filed           {lo} to {hi}")
+    print(f"  shortages posted          {first} to {last}")
+    print(f"  -> {'overlap' if hi >= first and lo <= last else 'NO OVERLAP'}")
 
     rule("3. DO THE TWO HALVES OVERLAP IN COMPANIES?")
     total_firms = q("SELECT COUNT(*) FROM firms")[0][0]
-    filed = q("""SELECT COUNT(*) FROM documents
-                 WHERE doc_type='supply_agreement' AND firm_id IS NOT NULL""")[0][0]
-    all_agreements = q("SELECT COUNT(*) FROM documents WHERE doc_type='supply_agreement'")[0][0]
-    print(f"  agreements FILED by a firm in the FDA tables:  {filed} of {all_agreements}")
+    filed = q("SELECT COUNT(*) FROM documents WHERE firm_id IS NOT NULL")[0][0]
+    all_docs = q("SELECT COUNT(*) FROM documents")[0][0]
+    print(f"  documents FILED by a firm in the FDA tables:   {filed} of {all_docs}")
     both = q("""SELECT COUNT(DISTINCT ge.grounded_id) FROM graph_entity ge
                 JOIN graph_mention gm ON gm.entity_id = ge.entity_id
                 JOIN chunks ch ON ch.chunk_id = gm.chunk_id
                 JOIN documents d ON d.doc_id = ch.doc_id
-                WHERE d.doc_type='supply_agreement' AND ge.status='linked'""")[0][0]
-    print(f"  firms NAMED in an agreement AND in the tables: {both} of {total_firms:,}")
+                WHERE ge.status='linked'""")[0][0]
+    print(f"  firms NAMED in a filing AND in the tables:     {both} of {total_firms:,}")
 
     rule("4. WHICH FIRMS ACTUALLY SUPPORT A CROSS-SOURCE QUESTION?")
     print(f"  {'firm':<40}{'passages':>9}{'recalls':>9}{'shortages':>11}")
@@ -64,7 +66,7 @@ def main() -> int:
                 JOIN chunks ch ON ch.chunk_id = gm.chunk_id
                 JOIN documents d ON d.doc_id = ch.doc_id
                 JOIN firms f ON f.firm_id = ge.grounded_id
-                WHERE d.doc_type='supply_agreement' AND ge.status='linked'
+                WHERE ge.status='linked'
                 GROUP BY f.name, f.firm_id ORDER BY n DESC""")
     usable = 0
     for name, fid, n in rows:
@@ -76,21 +78,20 @@ def main() -> int:
     print(f"\n  firms with a SUBSTANTIAL presence on both sides "
           f"(>=5 passages and >=10 FDA rows): {usable}")
 
-    rule("5. WHOSE CONTRACTS ARE THESE?")
-    print("  Filed publicly with the SEC by these registrants. The user of this system is")
-    print("  not a party to any of them — they are evidence of what agreements in this")
-    print("  industry say, not of what anyone is entitled to.")
+    rule("5. WHOSE FILINGS ARE THESE?")
+    print("  Item 1A risk factors, filed publicly with the SEC by these registrants. This is")
+    print("  each company's own account of its own exposure — not an assessment of it.")
     for (reg,) in q("""SELECT DISTINCT registrant FROM documents
-                       WHERE doc_type='supply_agreement' AND registrant IS NOT NULL LIMIT 6"""):
+                       WHERE registrant IS NOT NULL LIMIT 8"""):
         print(f"    {reg[:70]}")
 
     rule("VERDICT")
     print("  The structured half stands on its own: real, current, and large enough to")
     print("  answer supplier-risk questions properly.")
-    print("  The cross-source half is THIN. It works — Baxter is a genuine case — but it")
-    print("  rests on a handful of firms, across a twenty-year gap, in contracts belonging")
-    print("  to third parties. Any framing that implies 'your contract with this supplier'")
-    print("  is wrong, and any claim built on the join should say how few firms carry it.")
+    print("  The cross-source half is NARROW. Six registrants disclose; the tables hold")
+    print("  1,440 firms. It is honest now that the agreements are gone — the filings and")
+    print("  the feeds describe the same companies in the same years — but any claim built")
+    print("  on the join should still say how few firms carry it.")
     con.close()
     return 0
 

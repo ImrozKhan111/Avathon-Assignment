@@ -148,7 +148,7 @@ def fake_llm():
 @pytest.fixture()
 def gate(fake_llm):
     from triage.serve.gate import Gate
-    return Gate(fake_llm, doc_types=["supply_agreement", "risk_factors"])
+    return Gate(fake_llm, doc_types=["risk_factors"])
 
 
 @pytest.fixture()

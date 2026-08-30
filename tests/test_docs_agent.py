@@ -19,7 +19,7 @@ class _FakeRetriever:
 
 
 def _hit(cid, registrant):
-    return {"chunk_id": cid, "registrant": registrant, "doc_type": "supply_agreement",
+    return {"chunk_id": cid, "registrant": registrant, "doc_type": "risk_factors",
             "heading": "", "text": "", "title": "", "doc_id": "d", "source_url": ""}
 
 

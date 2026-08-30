@@ -4,68 +4,68 @@
    "columns": [
     {
      "column": "chunks.chunk_id",
-     "distinct": 924,
+     "distinct": 207,
      "examples": [
-      "CONTRACT-000088616304000010#022",
-      "CONTRACT-000088616304000010#045"
+      "RISK-Amneal-2023#004",
+      "RISK-Amneal-2023#009"
      ],
      "nulls": 0,
      "role": "key"
     },
     {
      "column": "chunks.doc_id",
-     "distinct": 20,
+     "distinct": 6,
      "examples": [
-      "CONTRACT-000088616304000010",
-      "CONTRACT-000088616304000010"
+      "RISK-Amneal-2023",
+      "RISK-Amneal-2023"
      ],
      "nulls": 0,
      "role": "key"
     },
     {
      "column": "chunks.ord",
-     "distinct": 127,
+     "distinct": 63,
      "nulls": 0,
      "range": [
       0,
-      126
+      62
      ],
      "role": "ordinal"
     },
     {
      "column": "chunks.heading",
-     "distinct": 410,
-     "nulls": 213,
+     "distinct": 0,
+     "nulls": 207,
      "role": "categorical"
     },
     {
      "column": "chunks.text",
-     "distinct": 918,
+     "distinct": 207,
      "nulls": 0,
      "role": "text"
     },
     {
      "column": "chunks.n_words",
-     "distinct": 347,
+     "distinct": 131,
      "nulls": 0,
      "range": [
-      12,
+      100,
       591
      ],
      "role": "additive"
     }
    ],
    "desc": "the retrievable passages those documents were split into",
-   "rows": 924
+   "rows": 207
   },
   "documents": {
    "columns": [
     {
      "column": "documents.doc_id",
-     "distinct": 20,
+     "distinct": 6,
      "examples": [
-      "CONTRACT-000088616304000010",
-      "CONTRACT-000090310001500218"
+      "RISK-Amneal-2023",
+      "RISK-Endo-2020"
      ],
      "nulls": 0,
      "role": "key"
@@ -73,57 +73,50 @@
     {
      "column": "documents.doc_type",
      "complete": true,
-     "distinct": 2,
+     "distinct": 1,
      "nulls": 0,
      "role": "categorical",
      "values": [
-      "supply_agreement",
       "risk_factors"
      ]
     },
     {
      "column": "documents.title",
-     "distinct": 20,
+     "distinct": 6,
      "nulls": 0,
      "role": "text"
     },
     {
      "column": "documents.firm_id",
-     "distinct": 6,
+     "distinct": 5,
      "examples": [
-      "FIRM-impax-laboratories-inc",
-      "FIRM-amneal-pharmaceuticals"
+      "FIRM-amneal-pharmaceuticals",
+      "FIRM-icu-medical-inc"
      ],
-     "nulls": 14,
+     "nulls": 1,
      "role": "key"
     },
     {
      "column": "documents.registrant",
-     "complete": false,
-     "distinct": 20,
+     "complete": true,
+     "distinct": 6,
      "nulls": 0,
      "role": "categorical",
      "values": [
       "Viatris Inc  (VTRS)  (CIK 0001792044)",
       "TEVA PHARMACEUTICAL INDUSTRIES LTD  (TEVA, TEVJF)  (CIK 0000",
-      "SERACARE INC  (CIK 0001016608)",
-      "SCIOS INC  (CIK 0000726512)",
-      "SCICLONE PHARMACEUTICALS INC  (CIK 0000880771)",
-      "PRAECIS PHARMACEUTICALS INC  (CIK 0001033025)",
       "PFIZER INC  (PFE)  (CIK 0000078003)",
-      "LIGAND PHARMACEUTICALS INC  (LGND, LGNDZ, LGNXZ, LGNYZ, LGNZ",
-      "INYX INC  (CIK 0001114241)",
-      "IMPAX LABORATORIES INC  (CIK 0001003642)",
       "ICU MEDICAL INC/DE  (ICUI)  (CIK 0000883984)",
-      "HALSEY DRUG CO INC/NEW  (ACUR)  (CIK 0000786947)"
+      "Endo International plc  (CIK 0001593034)",
+      "Amneal Pharmaceuticals, Inc.  (AMRX)  (CIK 0001723128)"
      ]
     },
     {
      "column": "documents.cik",
-     "distinct": 20,
+     "distinct": 6,
      "examples": [
-      "0000886163",
-      "0001012270"
+      "0001723128",
+      "0001593034"
      ],
      "nulls": 0,
      "pattern": "99999999",
@@ -131,44 +124,44 @@
     },
     {
      "column": "documents.file_date",
-     "distinct": 19,
+     "distinct": 6,
      "format": "YYYY-MM-DD",
      "nulls": 0,
      "range": [
-      "2001-05-29",
+      "2012-03-23",
       "2025-02-27"
      ],
      "role": "date"
     },
     {
      "column": "documents.source_url",
-     "distinct": 20,
+     "distinct": 6,
      "nulls": 0,
      "role": "text"
     },
     {
      "column": "documents.n_words",
-     "distinct": 20,
+     "distinct": 6,
      "nulls": 0,
      "range": [
-      1533,
+      2698,
       20981
      ],
      "role": "additive"
     },
     {
      "column": "documents.n_chunks",
-     "distinct": 17,
+     "distinct": 6,
      "nulls": 0,
      "range": [
       9,
-      127
+      63
      ],
      "role": "additive"
     }
    ],
    "desc": "source documents: supply agreements and 10-K supply-risk disclosures",
-   "rows": 20
+   "rows": 6
   },
   "firms": {
    "columns": [
@@ -230,11 +223,11 @@
     },
     {
      "column": "firms.cik",
-     "distinct": 6,
+     "distinct": 5,
      "examples": [
       "0000078003"
      ],
-     "nulls": 1434,
+     "nulls": 1435,
      "role": "key"
     }
    ],

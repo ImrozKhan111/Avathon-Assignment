@@ -3,8 +3,8 @@
     python -m eval.run_paraphrase
 
 Free and deterministic once the vectors are built: no API, no key. Compares BM25, LSA, the
-sentence embedder, and the two fusions, on questions whose answering section is known from the
-document's own headings.
+sentence embedder, and the two fusions, on questions written to share no vocabulary with the
+passage that answers them.
 """
 from __future__ import annotations
 import re
@@ -17,14 +17,18 @@ from eval.harness import guard
 K = 5
 
 
-def _heads(con) -> dict:
-    return {a: (b or "").upper() for a, b in con.execute("SELECT chunk_id, heading FROM chunks")}
+def _texts(con) -> dict:
+    """The passage text is the ground truth here. Headings would be better — they are the
+    document's own label rather than a phrase someone chose — but an Item 1A extract is
+    flattened prose and declares none, so a distinctive phrase in the body is what is left.
+    Each pattern is checked against the corpus to match only a handful of chunks."""
+    return {a: b or "" for a, b in con.execute("SELECT chunk_id, text FROM chunks")}
 
 
 @guard
 def main() -> int:
     con = db.connect()
-    heads = _heads(con)
+    texts = _texts(con)
     lsa = retrieval.Retriever(con).lsa
     # Loaded explicitly rather than taken off a Retriever: `Retriever` falls back to LSA when
     # no dense index is supplied, so asking it for "the dense one" would silently compare LSA
@@ -40,7 +44,7 @@ def main() -> int:
     named = "embeddings"
 
     def hit(ids, pat):
-        return any(re.search(pat, heads.get(c, "")) for c in ids)
+        return any(re.search(pat, texts.get(c, "")) for c in ids)
 
     modes = {
         "bm25": lambda q: [c for c, _ in retrieval.search_bm25(con, q, K)],
@@ -53,7 +57,7 @@ def main() -> int:
     }
 
     print("PARAPHRASE RETRIEVAL")
-    print(f"  ground truth: the answering chunk's own section heading. recall@{K}.\n")
+    print(f"  ground truth: a distinctive phrase in the answering passage. recall@{K}.\n")
     scores = {}
     for name, fn in modes.items():
         scores[name] = sum(hit(fn(q), pat) for q, pat in PARAPHRASE_CASES)

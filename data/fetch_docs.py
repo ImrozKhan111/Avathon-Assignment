@@ -1,15 +1,20 @@
 """The unstructured half — real documents, fetched and cached as plain text.
 
-Two corpora, deliberately different in genre, both tied to firms that appear in the
-structured tables so cross-source questions are genuine rather than staged:
+Every document is tied to a firm that appears in the structured tables, so a cross-source
+question is genuine rather than staged:
 
-  contracts/        SEC EDGAR EX-10 supply agreements. Long (9k-17k words), heavily
-                    cross-referenced, with [***] Reg S-K redactions. These carry the
-                    obligations: delivery terms, remedies, termination, force majeure.
+  filings/          SEC EDGAR 10-K Item 1A risk factors, filtered to the supply-bearing
+                    paragraphs. These are the supplier's own account of what could go
+                    wrong, filed on the record, and they overlap the FDA feeds in time.
 
   warning_letters/  FDA CGMP warning letters. Short (1.5-2.5k words), numbered violations
                     with CFR citations, (b)(4) FOIA redactions, an FEI facility number.
                     These carry the events: what actually went wrong at a named firm.
+
+EX-10 supply agreements were fetched here too and have been removed. EDGAR full-text search
+only reaches 2001+, and what it surfaced was filed 2001-2006 — every one of them predating
+the shortage feed by at least six years, and none of them a contract the user is party to.
+Joining a 2003 contract to a 2026 shortage produced fluent answers about nothing.
 
 Access notes learned the hard way, encoded here as policy:
   * SEC requires a descriptive User-Agent and asks for <=10 req/s. We use 1 req/s.
@@ -37,7 +42,6 @@ from triage.build.resolver import split_parent
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORPUS = os.path.join(HERE, "corpus")
-CONTRACTS = os.path.join(CORPUS, "contracts")
 LETTERS = os.path.join(CORPUS, "warning_letters")
 SOURCES = os.path.join(HERE, "sources")
 
@@ -71,7 +75,7 @@ def require_sec_contact() -> None:
             "  Put YOUR OWN address in .env, next to the API key:\n"
             "      echo \"SEC_CONTACT_EMAIL=you@example.com\" >> .env\n\n"
             "  Or export it for one run:\n"
-            "      SEC_CONTACT_EMAIL=you@example.com python -m data.fetch_docs contracts filings\n\n"
+            "      SEC_CONTACT_EMAIL=you@example.com python -m data.fetch_docs filings\n\n"
             "  You only need this to REFRESH the corpus. data/raw_html/ is committed, so\n"
             "  `python -m data.build` works from a clean clone with no network at all.")
 BROWSER_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
@@ -82,14 +86,6 @@ FDA_WL_INDEX = ("https://www.fda.gov/inspections-compliance-enforcement-and-crim
                 "investigations/compliance-actions-and-activities/warning-letters")
 
 # EDGAR full-text queries chosen to land on pharma/API supply agreements specifically.
-EDGAR_QUERIES = [
-    '"supply agreement" "active pharmaceutical ingredient"',
-    '"manufacturing and supply agreement" "drug product"',
-    '"supply agreement" "current good manufacturing"',
-    '"commercial supply agreement" "specifications"',
-]
-
-
 def _fetch(url: str, ua: str, timeout: int = 60) -> tuple[int, bytes]:
     req = urllib.request.Request(url, headers={
         "User-Agent": ua, "Accept-Encoding": "identity", "Accept": "*/*"})
@@ -119,8 +115,8 @@ def _blocked(status: int, body: bytes) -> bool:
 #     </TEXT>
 #
 # Replacing every tag with a space turns those four lines into prose — "EX-10 4 ex10-275.txt
-# EXHIBIT 10.275" — which then gets chunked, indexed and retrieved as though it were contract
-# language. The header is machine metadata; the document is what is inside <TEXT>.
+# EXHIBIT 10.275" — which then gets chunked, indexed and retrieved as though it were the
+# filing itself. The header is machine metadata; the document is what is inside <TEXT>.
 _EDGAR_TEXT = re.compile(r"(?is)<TEXT>(.*?)(?:</TEXT>|\Z)")
 
 
@@ -195,35 +191,6 @@ def html_to_text(raw: bytes) -> str:
     return t.strip()
 
 
-# ------------------------------------------------------------------ EDGAR contracts
-def edgar_search(query: str, limit: int = 40) -> list[dict]:
-    """Full-text search. Returns hits carrying CIK + accession:filename, which is all we
-    need to build an Archives URL."""
-    out, seen = [], set()
-    for from_ in range(0, limit, 10):
-        url = ("https://efts.sec.gov/LATEST/search-index?q="
-               + urllib.parse.quote(query) + f"&from={from_}")
-        status, body = _fetch(url, sec_ua())
-        if status != 200 or not body:
-            break
-        try:
-            hits = json.loads(body)["hits"]["hits"]
-        except Exception:
-            break
-        if not hits:
-            break
-        for h in hits:
-            ft = (h["_source"].get("file_type") or "")
-            if not ft.startswith("EX-10"):        # we want the exhibit, not the 8-K wrapper
-                continue
-            if h["_id"] in seen:
-                continue
-            seen.add(h["_id"])
-            out.append(h)
-        time.sleep(1.0)                            # SEC fair-access
-    return out
-
-
 def edgar_doc_url(hit: dict) -> str | None:
     try:
         acc, fn = hit["_id"].split(":", 1)
@@ -231,51 +198,6 @@ def edgar_doc_url(hit: dict) -> str | None:
     except Exception:
         return None
     return f"https://www.sec.gov/Archives/edgar/data/{cik}/{acc.replace('-', '')}/{fn}"
-
-
-def fetch_contracts(target: int = 20) -> list[dict]:
-    os.makedirs(CONTRACTS, exist_ok=True)
-    manifest, seen_cik = [], set()
-    for q in EDGAR_QUERIES:
-        if len(manifest) >= target:
-            break
-        for hit in edgar_search(q):
-            if len(manifest) >= target:
-                break
-            src = hit["_source"]
-            cik = src["ciks"][0]
-            if cik in seen_cik:                    # one agreement per registrant, for variety
-                continue
-            url = edgar_doc_url(hit)
-            if not url:
-                continue
-            acc, fn = hit["_id"].split(":", 1)
-            doc_id = f"CONTRACT-{acc.replace('-', '')}"
-            path = os.path.join(CONTRACTS, f"{doc_id}.txt")
-            if not os.path.exists(path):
-                status, body = _fetch(url, sec_ua())
-                time.sleep(1.0)
-                if status != 200 or len(body) < 2000:
-                    continue
-                save_raw(doc_id, body)
-                text = html_to_text(body)
-                if len(text.split()) < 1500:       # too short to be a real agreement
-                    continue
-                with open(path, "w") as f:
-                    f.write(text)
-            else:
-                text = open(path).read()
-            seen_cik.add(cik)
-            names = src.get("display_names") or [""]
-            manifest.append({
-                "doc_id": doc_id, "doc_type": "supply_agreement",
-                "registrant": names[0], "cik": cik, "file_type": src.get("file_type"),
-                "file_date": src.get("file_date"), "source_url": url,
-                "words": len(text.split()),
-                "redactions": len(re.findall(r"\[\s*\*{1,3}\s*\]", text)),
-            })
-            print(f"    {doc_id}  {names[0][:44]:<44} {len(text.split()):>6}w")
-    return manifest
 
 
 # ------------------------------------------------------------------ FDA warning letters
@@ -369,15 +291,10 @@ def extract_fei(text: str) -> str | None:
 def main() -> None:
     os.makedirs(SOURCES, exist_ok=True)
     manifest: dict[str, list] = {}
-    which = sys.argv[1:] or ["contracts", "filings", "letters"]
+    which = sys.argv[1:] or ["filings", "letters"]
 
-    if {"contracts", "filings"} & set(which):
-        require_sec_contact()
-    if "contracts" in which:
-        print("EDGAR supply agreements -> data/corpus/contracts/")
-        manifest["contracts"] = fetch_contracts()
-        print(f"  contracts      {len(manifest['contracts']):>6}")
     if "filings" in which:
+        require_sec_contact()
         print("EDGAR 10-K supply-risk extracts (overlap firms) -> data/corpus/filings/")
         manifest["filings"] = fetch_overlap_filings()
         print(f"  filings        {len(manifest['filings']):>6}")
@@ -399,10 +316,10 @@ def main() -> None:
 
 
 # ------------------------------------------------------- EDGAR filings for OVERLAP firms
-# The generic EX-10 pull above gives real contract language, but relevance ranking drifts
-# toward small biotechs that never appear in the shortage tables. We also want filings from
-# the firms that DO appear, so their documents and their structured rows describe the same
-# entities. That overlap is the whole point: without it, "cross-source" questions are two
+# Which firms file here is not a matter of what EDGAR ranks highly. Searching by topic drifts
+# toward small biotechs that never appear in the shortage tables, and their filings and our
+# rows would then describe different companies. So the corpus is pulled for the firms that DO
+# appear. That overlap is the whole point: without it, "cross-source" questions are two
 # unrelated lookups wearing a trenchcoat.
 #
 # Which firms those are is DERIVED from the database, not listed here. We take the firms

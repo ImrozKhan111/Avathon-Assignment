@@ -117,9 +117,9 @@ CREATE TABLE products (
 
 CREATE TABLE documents (
   doc_id     TEXT PRIMARY KEY,
-  doc_type   TEXT,                 -- supply_agreement / risk_factors / warning_letter
+  doc_type   TEXT,                 -- risk_factors / warning_letter
   title      TEXT,
-  firm_id    TEXT,                 -- NULL for generic contracts with no firm in our universe
+  firm_id    TEXT,                 -- NULL when the registrant is not in our firm universe
   registrant TEXT,
   cik        TEXT,
   file_date  TEXT,
@@ -139,8 +139,8 @@ CREATE TABLE chunks (
   -- answer resolves to a stored copy rather than to a span anyone can go and check.
   start_char INTEGER,
   end_char   INTEGER,
-  -- The breadcrumb of enclosing sections, e.g. "ARTICLE II SUPPLY > 2.03 DELIVERY". A
-  -- retrieved passage can then say where in the agreement it sits, not only which file.
+  -- The breadcrumb of enclosing sections, so a retrieved passage can say where in the
+  -- document it sits and not only which file it came from. Empty for a flattened source.
   section_path TEXT,
   FOREIGN KEY(doc_id) REFERENCES documents(doc_id));
 
@@ -287,9 +287,9 @@ def chunk_document(text: str, doc_type: str,
     chunk is full. So a boundary is always a boundary the document declared, never one a
     regex guessed at — which is what produced 639 headings that were really body text.
 
-    Returns (heading, text, start_char, end_char, section_path). The path is the breadcrumb
-    of enclosing sections, so a retrieved passage can say where in the agreement it sits
-    rather than only which file it came from.
+    Returns (heading, text, start_char, end_char, section_path). An Item 1A extract is
+    flattened prose that declares no sections, so heading and path come back empty for the
+    current corpus; packing still respects block boundaries rather than a word count.
     """
     from triage.build import doctree
 
@@ -334,10 +334,9 @@ def document_source(doc_id: str, doc_type: str, fallback_path: str = "") -> str:
     same commit produced 884 chunks or 792 depending on local state. Missing markup is now
     an error that names the command to fix it.
 
-    A supply agreement is parsed whole: the exhibit IS the document. A 10-K is not — 4.5 MB
-    of governance, financials and exhibits around the risk section — so `extract_risk_factors`
-    finds Item 1A first. That extraction works on flattened text, so filings are flattened
-    before the tree reads them.
+    A 10-K is 4.5 MB of governance, financials and exhibits wrapped around the risk
+    section, so `extract_risk_factors` finds Item 1A first. That extraction works on
+    flattened text, so the markup is flattened before the tree reads it.
     """
     raw = os.path.join(HERE, "raw_html", doc_id + ".html.gz")
     if not os.path.exists(raw):
@@ -346,8 +345,6 @@ def document_source(doc_id: str, doc_type: str, fallback_path: str = "") -> str:
             f"  The markup is the only source. Run: python -m data.fetch_raw")
     with gzip.open(raw, "rt", encoding="utf-8", errors="ignore") as f:
         markup = f.read()
-    if doc_type == "supply_agreement":
-        return markup
     from data.fetch_docs import extract_risk_factors, html_to_text, supply_risk_paragraphs
     return "\n\n".join(supply_risk_paragraphs(extract_risk_factors(html_to_text(
         markup.encode("utf-8", "ignore")))))
@@ -357,8 +354,6 @@ def load_documents(alias_map: dict) -> tuple[list[dict], list[dict]]:
     manifest_path = os.path.join(SOURCES, "doc_manifest.json")
     manifest = json.load(open(manifest_path)) if os.path.exists(manifest_path) else {}
     docs, chunks = [], []
-    folders = {"contracts": "supply_agreement", "filings": "risk_factors",
-               "warning_letters": "warning_letter"}
 
     meta_by_id = {}
     for entries in manifest.values():

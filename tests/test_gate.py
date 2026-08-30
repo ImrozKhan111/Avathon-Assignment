@@ -201,7 +201,7 @@ def test_scope_description_is_generated_from_the_catalogue_not_written_down():
     """Add a metric to `catalog.py` and the gate's notion of "in scope" widens on the next
     call. A hand-written scope paragraph would be a second list to keep in sync."""
     from triage.core import catalog
-    desc = describe_scope(["supply_agreement"])
+    desc = describe_scope(["risk_factors"])
     for name, m in catalog.METRICS.items():
         assert name in desc and m["desc"] in desc
 

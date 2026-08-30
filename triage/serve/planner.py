@@ -84,7 +84,7 @@ def describe_executors(doc_types: list[str] | None = None) -> str:
               ("MIN(", "minimums and maximums"))
              if token in sql_text]
     kinds = list(dict.fromkeys(kinds))          # dedupe, order preserved
-    corpora = ", ".join(doc_types or ["supply_agreement", "risk_factors"])
+    corpora = ", ".join(doc_types or ["risk_factors"])
     return (
         f'  "sql"   Governed aggregates over these subjects:\n{subjects}\n'
         f"          It can compute {', '.join(kinds)}, rank them, and group or filter by any\n"

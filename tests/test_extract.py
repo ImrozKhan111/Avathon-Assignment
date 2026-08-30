@@ -54,7 +54,7 @@ def test_an_unchanged_chunk_is_never_re_sent(cache):
     1,240. Without it every re-ingest re-reads the whole corpus."""
     llm = _FakeLLM(_resp([("Pfizer", "ORG", "Pfizer Inc shall supply", "high")]))
     ex = Extractor(llm, cache)
-    chunks = [("c1", "Pfizer Inc shall supply", "supply_agreement")]
+    chunks = [("c1", "Pfizer Inc shall supply", "risk_factors")]
     ex.run(chunks)
     ex.run(chunks)
     assert llm.calls == 1
