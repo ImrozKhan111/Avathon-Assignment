@@ -14,10 +14,21 @@ seconds total, and both times it is *evidence for a decision* rather than a tour
 Written to be SAID, not read. Short sentences, contractions, no dashes to trip over. Read it
 aloud twice before you record; anything you stumble on, change to whatever you said instead.
 
-≈ 870 spoken words plus 45 seconds of live screen. That is **5:10 brisk, 5:40 at a normal
-pace**, and the brief says five minutes maximum. Two things to drop, in order, if you run
-long: the CrewAI and AutoGen sentence in decision one, and the retrieval result at the end of
-section 3. Both are in the write-up, and neither is load-bearing for anything else.
+≈ 895 spoken words plus 45 seconds of live screen. **5:50 brisk, 6:30 at a normal pace.**
+
+Be honest with yourself about that: the brief says five minutes maximum, and this is over.
+Every remaining paragraph answers something the rubric asks for, so the last minute has to
+come out of delivery or out of a whole beat, not out of trimming words. In order:
+
+1. **Speak at pace.** Read it aloud timed. Most people land near 175 words a minute on
+   material they wrote and rehearsed, which is 5:50.
+2. **Cut decision one's second paragraph** — validation and the CrewAI comparison, about 20
+   seconds. The framework choice survives on `Send` alone.
+3. **Cut the abstention beat** in section 3, about 30 seconds including the live moment. It is
+   the best thing in the video after Abbott, so cut it last.
+
+Sections run 1:30 / 2:35 / 1:30 / 0:40 against the brief's 1 / 2 / 1.5 / 0.5. Section 2 is
+where the overrun is.
 
 **Four windows, no terminal:** the browser at `127.0.0.1:8765`, `write-up/architecture.png`,
 `docs/MESSAGE_SCHEMA.pdf`, `write-up/WRITE_UP.pdf`. Nothing here needs a shell.
@@ -33,29 +44,28 @@ hold it. Do not walk through the diagram.
 > Hi guys, my name is Imroz. This is my assignment video for Track A, agentic AI, and I've
 > picked the supply chain scenario.
 >
-> So who's this for. A supply risk analyst, at a hospital group or a drug distributor, deciding
-> whether to keep buying from a supplier. Right now that's three different websites. FDA's
-> shortage list, FDA's recall database, and the company's own annual report. Nothing joins them.
+> So who's this for. A supply risk analyst at a hospital group or a drug distributor, deciding
+> whether to keep buying from a supplier. Right now that's three websites. FDA's shortage list,
+> FDA's recall database, and the company's own annual report. Nothing joins them.
 >
-> They want two things. Which of my suppliers are failing, and how badly. And then, for the one
+> They want two things. Which of my suppliers are failing and how badly. And then, for the one
 > that worries them, what has the company said about it itself.
 >
-> Those live in completely different data. The first one's structured. Seventeen thousand
-> recalls, sixteen hundred shortages, fourteen hundred firms, in a database. The second one
-> isn't. That's the company writing about itself. Pfizer's 10-K lists recalls and supply
-> disruptions as manufacturing risks. And the only thing tying them together is a company name,
-> spelled differently in each.
+> Those live in completely different data. The first is structured. Seventeen thousand recalls,
+> sixteen hundred shortages, fourteen hundred firms, in a database. The second isn't. That's the
+> company writing about itself. The only thing tying them together is a company name, spelled
+> differently in each.
 >
 > So why agents. There were two obvious alternatives and I want to say why I didn't take
 > either.
 >
-> A machine learning model is the wrong tool, because nobody's predicting anything here. Ask how
-> many recalls Endo had last year, and that number is already sitting in the FDA records. You
-> just have to go and count it.
+> A machine learning model is the wrong tool, because nobody's predicting anything. Ask how many
+> recalls Endo had last year and that number is already in the FDA records. You just have to go
+> and count it.
 >
-> And a single big prompt fails on the order. You don't know whose filings to search until the
-> query has told you which firms are failing. A system that can't represent that runs both
-> halves at once, and tells you something confident about the wrong companies.
+> And a single big prompt doesn't scale. This is six tables and two hundred passages today.
+> Point it at a real company and it's hundreds of tables and millions of documents. It won't
+> fit, and the part that does fit makes the answer worse. I'll come back to that.
 
 ## 1:00–3:00 · Key decisions, and what I ruled out
 
@@ -64,56 +74,56 @@ below it. Then the browser for the live beat, then back to the PDF for decision 
 
 > Four decisions I'd defend.
 >
-> **One. LangGraph, but I kept the validation out of it.** Most of this pipeline is fixed. Gate,
-> linker, planner, synthesizer. What the model writes is the middle. How many SQL nodes and doc
+> **One. LangGraph, but I kept the validation out of it.** Most of the pipeline is fixed. Gate,
+> linker, planner, synthesizer. What the model writes is the middle: how many SQL nodes and doc
 > nodes the question needs, and which wait for which. You don't know that until the planner
 > comes back, so I needed something that fires off a wave decided at runtime. That's Send.
 >
 > What I didn't hand over is the checking. A graph written by a model is untrusted input, so a
-> typed schema throws out cycles, dangling edges and unknown executors before anything runs.
+> typed schema throws out cycles and dangling edges before anything runs. CrewAI and AutoGen I
+> ruled out differently: they treat agents as peers in a conversation, and free-form agent chat
+> is the thing I wanted to make impossible.
 >
-> CrewAI and AutoGen I ruled out differently. They treat agents as peers having a conversation,
-> and free-form agent chat is the exact thing I wanted to make impossible.
+> **Two. Progressive disclosure.** The one I said I'd come back to, and it's what decides where
+> the agents split. Every agent only sees what it needs for the decision it's making.
 >
-> **Two. Five agents, split by information, not by tidiness.** A model gets worse long before its
-> context window fills up. That's a quality problem, not a truncation problem. So nobody gets
-> handed everything. The planner sees which tables exist but not what's in them. The SQL agent
-> gets a slice of the catalogue picked for its question. The doc agent only sees passages about
-> the firm it was asked about.
+> Take "which of my suppliers are failing, and what have they said about it". The planner only
+> needs to know that's two jobs and one depends on the other, so it never sees a single column.
+> The SQL agent does see columns, but only the slice its question could touch. And the document
+> agent doesn't know which companies to search for until the SQL side comes back and tells it.
+> One prompt searches everything, and gives you a confident answer about the wrong companies.
 >
-> **Three, and I'd defend this hardest. Ambiguity is an answer, not an exception.** The failure
-> that worries me was never a broken query. It's a perfectly good query that quietly counts the
-> wrong rows.
+> **Three, and I'd defend this hardest.** The failure that worries me was never a broken query.
+> It's a good query that quietly counts the wrong rows.
 
 **Live, ~30s.** Type `how many recalls has Endo had since 2024`. The run stops and renders
 two buttons — **Endo Pharmaceuticals, Inc.** and **ENDO USA, Inc.** Click the second.
 
-> Two companies. Same group. And depending on which one you meant, the answer's one recall or
-> eleven.
+> Two companies, same group, and depending on which one you meant the answer's one recall or
+> eleven. Guessing there isn't slightly wrong, it's confidently wrong, and nothing downstream
+> catches it because the query's fine either way.
 >
-> Guessing there isn't slightly wrong, it's confidently wrong, and nothing downstream catches
-> it, because the query's fine either way. So the linker stops and asks. That's the
-> human-in-the-loop checkpoint, and it's here because this is the one failure the system can't
-> spot by itself. The click goes back through the guardrail as a fresh turn, so if you type
-> "never mind, show me shortages" instead, that works too.
+> So the linker stops and asks. That's the human-in-the-loop checkpoint, and it's here because
+> this is the one failure the system can't spot by itself. The click goes back through the
+> guardrail as a fresh turn, so "never mind, show me shortages" works too.
 
 ## 3:00–4:30 · Results, and what didn't work
 
 **Screen:** `write-up/WRITE_UP.pdf` page 2, section 3 — the numbers you are reading are on
 the page. Then the browser once more for the refusal.
 
-> Nine eval suites. Linker, 29 out of 29. Document retrieval, 18 out of 18. Catalogue
-> retrieval, 74 out of 74. And 7 out of 7 on questions that describe a column without naming it.
-> 459 unit tests. The ones that make live model calls only run when I run them, and that's
-> exactly where a regression would hide.
+> Nine eval suites. Linker 29 out of 29, document retrieval 18 out of 18, catalogue retrieval
+> 74 out of 74, and 7 out of 7 on questions that describe a column without naming it. 459 unit
+> tests. The ones that make live model calls only run when I run them, and that's exactly where
+> a regression would hide.
 >
 > Two things the evals caught that reading the code didn't.
 >
 > **Fan-out.** I counted firms grouped by a shortages column and got 1,624. There are 1,440.
-> Hospira was getting counted once for every shortage it had. Right ballpark, no error, and
-> invisible unless you already know the number. It's refused now.
+> Hospira was counted once for every shortage it had. Right ballpark, no error, and invisible
+> unless you already know the number. It's refused now.
 >
-> The second one is what happens when the data's got nothing to give you.
+> The second is what happens when the data's got nothing to give you.
 
 **Live, ~15s.** Type `what did each shortage cost us in lost revenue`. It is refused, naming
 the agent that stopped.
@@ -123,25 +133,22 @@ the agent that stopped.
 > "I can't do this" is to hand back the nearest query that happens to run. That's where
 > confident wrong numbers come from.
 >
-> One more I didn't expect. Fusing BM25 with the embeddings is worse than BM25 alone. Two out of
-> six against three. Put a cross-encoder on top and it goes to four. Fusion buys recall and pays
-> in precision, and the reranker is the precision it was missing.
+> And there's a caveat on all of this. Nine questions is a small eval. It tells you the
+> direction, not the size.
 
 ## 4:30–5:00 · What I'd do with more time
 
 **Screen:** `write-up/WRITE_UP.pdf` page 2, section 4 — the limitations, already open from
 the previous section. Scroll down rather than switching windows.
 
-> Here's the honest version. Six companies file these disclosures. There are 1,440 firms in the
+> Here's the honest version. Six companies file these disclosures, against 1,440 firms in the
 > tables. So the cross-source half rests on very few companies. There's a command that prints
 > that as queries. Run it before you believe any framing of mine, including this one.
 >
 > Two things I'd do next. The entity graph links companies well and almost nothing else. Drugs
 > link at four out of fifty-seven, because filings write brand names and the tables hold
-> molecules. Ask about a drug and it falls back to searching everything.
->
-> And I'd want the nodes checking they agree. Right now two of them can each be right about a
-> different company, and synthesis won't notice.
+> molecules. And I'd want the nodes checking they agree, because right now two of them can each
+> be right about a different company and synthesis won't notice.
 
 ---
 
@@ -184,7 +191,11 @@ the previous section. Scroll down rather than switching windows.
   are different claims — one is who it is for, the other is that the system does not
   authenticate or restrict anyone. Do not let them be read as a contradiction.
 - **Do not** open `triage/` and scroll. Every file above is opened at one thing and pointed at.
-- **If you come in under time**, the bug worth adding back is unguessable literals: the model
+- **If you come in under time**, add back the retrieval result, which is the strongest number
+  in the project: fusing BM25 with the embeddings is WORSE than BM25 alone, two of six against
+  three; a cross-encoder over the fused pool takes it to four. Fusion buys recall and pays in
+  precision, and the reranker is the precision it was missing. It was cut for time, not because
+  it is weak. The other add-back is unguessable literals: the model
   wrote `status = 'ongoing'`, got zero rows, and that reads exactly like a true absence. The
   prompt now carries complete value lists, and `availability` holds both "Unavailable" and
   "Unvailable" — the feed's own typo, which no model would invent. It was cut for length, not
