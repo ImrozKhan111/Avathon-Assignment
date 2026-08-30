@@ -11,11 +11,13 @@ the rubric, under Communication: **"Does the walkthrough video communicate insig
 demo code?"** So this is not a product demo. The system appears twice, for about forty-five
 seconds total, and both times it is *evidence for a decision* rather than a tour.
 
-≈ 815 spoken words plus 45 seconds of live screen — **5:30 brisk, 6:00 at a normal pace.**
-The brief says five minutes maximum, so this WILL need a cut, not might. Take it from
-decision **one**: the CrewAI and AutoGen sentence is in the write-up and the LangGraph half
-stands without it. If that is not enough, decision **three** goes next — the abstention beat
-in section 3 demonstrates the same point without the setup.
+Written to be SAID, not read. Short sentences, contractions, no dashes to trip over. Read it
+aloud twice before you record; anything you stumble on, change to whatever you said instead.
+
+≈ 870 spoken words plus 45 seconds of live screen. That is **5:10 brisk, 5:40 at a normal
+pace**, and the brief says five minutes maximum. Two things to drop, in order, if you run
+long: the CrewAI and AutoGen sentence in decision one, and the retrieval result at the end of
+section 3. Both are in the write-up, and neither is load-bearing for anything else.
 
 **Four windows, no terminal:** the browser at `127.0.0.1:8765`, `write-up/architecture.png`,
 `docs/MESSAGE_SCHEMA.pdf`, `write-up/WRITE_UP.pdf`. Nothing here needs a shell.
@@ -28,100 +30,115 @@ in section 3 demonstrates the same point without the setup.
 viewer should see the thing before hearing about it. Then `write-up/architecture.png` and
 hold it. Do not walk through the diagram.
 
-> I'm Imroz Khan. This is Track A, agentic AI, on the supply-chain scenario.
+> Hi guys, my name is Imroz. This is my assignment video for Track A, agentic AI, and I've
+> picked the supply chain scenario.
 >
-> The person this is for is a supply-risk analyst at a hospital group or a drug distributor,
-> deciding whether to keep buying from a manufacturer. Today that means three separate sites —
-> FDA's shortage list, FDA's recall database, and the company's own annual report — and
-> nothing joins them. They ask two things: which suppliers are failing and how badly, and then,
-> about the one that worries them, what the company has said about it itself.
+> So who's this for. A supply risk analyst, at a hospital group or a drug distributor, deciding
+> whether to keep buying from a supplier. Right now that's three different websites. FDA's
+> shortage list, FDA's recall database, and the company's own annual report. Nothing joins them.
 >
-> Those are different kinds of data. The first is **structured** — 17,897 recalls, 1,624
-> shortages, 1,440 firms in a database. The second is **unstructured** — the company's own
-> prose, where Pfizer's 10-K lists "recalls, supply disruptions or shortages" among its
-> manufacturing risks. The only join between them is a company name, written differently in
-> each.
+> They want two things. Which of my suppliers are failing, and how badly. And then, for the one
+> that worries them, what has the company said about it itself.
 >
-> Not a prediction problem — the answer is already in the data, so classical ML is the wrong
-> shape. Not one prompt either: you don't know whose disclosures to search until the query has
-> told you which firms are failing, and a system that can't represent that dependency answers
-> confidently about the wrong companies.
+> Those live in completely different data. The first one's structured. Seventeen thousand
+> recalls, sixteen hundred shortages, fourteen hundred firms, in a database. The second one
+> isn't. That's the company writing about itself. Pfizer's 10-K lists recalls and supply
+> disruptions as manufacturing risks. And the only thing tying the two together is a company
+> name, spelled differently in each.
+>
+> So why agents. It's not a prediction problem. The answer's already in the data, you just have
+> to go and get it. And it's not one big prompt either, because the order matters. You don't
+> know whose filings to search until the query's told you which firms are failing. A system that
+> can't handle that runs both halves at once, and tells you something confident about the wrong
+> companies.
 
 ## 1:00–3:00 · Key decisions, and what I ruled out
 
 **Screen:** `docs/MESSAGE_SCHEMA.pdf` — page 1, the gate table and the QueryDAG payload
 below it. Then the browser for the live beat, then back to the PDF for decision three.
 
-> **One — LangGraph, with validation kept outside it.** Most of the pipeline is fixed: gate,
-> linker, planner, synthesizer. What the model authors is the middle — how many SQL and
-> document nodes a question needs, and which wait on which. That shape isn't known until the
-> planner returns, so I needed an orchestrator that dispatches a wave decided at runtime, which
-> is what `Send` does. Validation I kept: a model-authored subgraph is untrusted input, so a
-> typed schema rejects cycles, dangling edges and unknown executors before anything runs.
-> CrewAI and AutoGen I ruled out differently — both model agents as conversational peers, and
-> free-form agent chat is the failure mode I wanted to make impossible by construction.
+> Four decisions I'd defend.
 >
-> **Two — progressive disclosure, which is what sets the agent boundaries.** A model's
-> judgement degrades long before its context window fills; the failure is quality, not
-> truncation. So nothing here is handed everything: the planner sees which tables exist but not
-> their columns, the SQL agent a catalogue slice chosen for its question, the document agent
-> only passages scoped to the firm it was asked about. Boundaries fall where the information
-> changes, not where the tasks look tidy.
+> **One. LangGraph, but I kept the validation out of it.** Most of this pipeline is fixed. Gate,
+> linker, planner, synthesizer. What the model writes is the middle. How many SQL nodes and doc
+> nodes the question needs, and which wait for which. You don't know that until the planner
+> comes back, so I needed something that fires off a wave decided at runtime. That's Send.
 >
-> **Three, and the one I'd defend hardest — ambiguity is an outcome, not an exception.** The
-> dangerous failure was never a malformed query. It is a well-formed query that quietly counts
-> the wrong rows.
+> What I didn't hand over is the checking. A graph written by a model is untrusted input, so a
+> typed schema throws out cycles, dangling edges and unknown executors before anything runs.
+>
+> CrewAI and AutoGen I ruled out differently. They treat agents as peers having a conversation,
+> and free-form agent chat is the exact thing I wanted to make impossible.
+>
+> **Two. Five agents, split by information, not by tidiness.** A model gets worse long before its
+> context window fills up. That's a quality problem, not a truncation problem. So nobody gets
+> handed everything. The planner sees which tables exist but not what's in them. The SQL agent
+> gets a slice of the catalogue picked for its question. The doc agent only sees passages about
+> the firm it was asked about.
+>
+> **Three, and I'd defend this hardest. Ambiguity is an answer, not an exception.** The failure
+> that worries me was never a broken query. It's a perfectly good query that quietly counts the
+> wrong rows.
 
 **Live, ~30s.** Type `how many recalls has Endo had since 2024`. The run stops and renders
 two buttons — **Endo Pharmaceuticals, Inc.** and **ENDO USA, Inc.** Click the second.
 
-> Two entities of the same group, and the answer is one recall or eleven depending on which
-> you meant. Guessing is not slightly wrong, it is confidently wrong, and nothing
-> downstream catches it — the query is well-formed either way. So the linker stops and asks.
-> That is the human-in-the-loop checkpoint, and it sits here because this is the one failure
-> the system cannot detect alone. The click re-enters through the gate, so "never mind, show
-> me shortages" is handled rather than taken as a choice of firm.
+> Two companies. Same group. And depending on which one you meant, the answer's one recall or
+> eleven.
+>
+> Guessing there isn't slightly wrong, it's confidently wrong, and nothing downstream catches
+> it, because the query's fine either way. So the linker stops and asks. That's the
+> human-in-the-loop checkpoint, and it's here because this is the one failure the system can't
+> spot by itself. The click goes back through the guardrail as a fresh turn, so if you type
+> "never mind, show me shortages" instead, that works too.
 
 ## 3:00–4:30 · Results, and what didn't work
 
 **Screen:** `write-up/WRITE_UP.pdf` page 2, section 3 — the numbers you are reading are on
 the page. Then the browser once more for the refusal.
 
-> Linker 29 of 29, document retrieval 18 of 18, catalogue retrieval 74 of 74, and 7 of 7 on
-> questions that describe a column rather than name it. 459 unit tests. The suites making live
-> model calls run only when I run them — which is where a regression would hide.
+> Nine eval suites. Linker, 29 out of 29. Document retrieval, 18 out of 18. Catalogue
+> retrieval, 74 out of 74. And 7 out of 7 on questions that describe a column without naming it.
+> 459 unit tests.
 >
-> **Fan-out.** Counting firms grouped by a shortages column returned 1,624 — there are 1,440.
-> Hospira was counted once per shortage. Right order of magnitude, no error raised, invisible
-> in review. Now refused by a cardinality check on the joins.
+> The ones that make live model calls only run when I run them. Which is exactly where a
+> regression would hide.
 >
-> Then there is what happens when the data has nothing to give.
+> Two things the evals caught that reading the code didn't.
+>
+> **Fan-out.** I counted firms grouped by a shortages column and got 1,624. There are 1,440.
+> Hospira was getting counted once for every shortage it had. Right ballpark, no error, and
+> invisible unless you already know the number. It's refused now.
+>
+> The second one is what happens when the data's got nothing to give you.
 
 **Live, ~15s.** Type `what did each shortage cost us in lost revenue`. It is refused, naming
 the agent that stopped.
 
-> There is no cost column here. The model never writes SQL — it fills a typed plan whose first
-> field is `answerable`. Without that field the only way to express a capability gap is the
-> nearest plan that compiles: a confident number for a question the data cannot answer.
+> There's no cost column in this schema. And the model never writes SQL. It fills in a typed
+> plan, and the first field on that plan is called answerable. Without it, the only way to say
+> "I can't do this" is to hand back the nearest query that happens to run. That's where
+> confident wrong numbers come from.
 >
-> And one result I did not expect. Fusing BM25 with the embedder is WORSE than BM25 alone —
-> two of six against three. A cross-encoder over the fused pool takes it to four. Fusion buys
-> recall and pays in precision; the reranker was the precision it was missing. Neither half is
-> worth having on its own.
+> One more I didn't expect. Fusing BM25 with the embeddings is worse than BM25 alone. Two out of
+> six against three. Put a cross-encoder on top and it goes to four. Fusion buys recall and pays
+> in precision, and the reranker is the precision it was missing.
 
 ## 4:30–5:00 · What I'd do with more time
 
 **Screen:** `write-up/WRITE_UP.pdf` page 2, section 4 — the limitations, already open from
 the previous section. Scroll down rather than switching windows.
 
-> The honest frame, and it is in the write-up rather than buried: six companies disclose
-> against 1,440 in the tables, so the cross-source half rests on very few. `data.audit` prints
-> that as queries — run it before believing any framing of mine, including this one.
+> Here's the honest version. Six companies file these disclosures. There are 1,440 firms in the
+> tables. So the cross-source half rests on very few companies. There's a command that prints
+> that as queries. Run it before you believe any framing of mine, including this one.
 >
-> Two things next. The entity graph links companies and almost nothing else — drugs at four of
-> fifty-seven, because filings write brands and the tables hold molecules, so a drug question
-> falls back to searching everything. And an agreement check between nodes: two can each be
-> right about different companies and synthesis won't notice.
+> Two things I'd do next. The entity graph links companies well and almost nothing else. Drugs
+> link at four out of fifty-seven, because filings write brand names and the tables hold
+> molecules. Ask about a drug and it falls back to searching everything.
+>
+> And I'd want the nodes checking they agree. Right now two of them can each be right about a
+> different company, and synthesis won't notice.
 
 ---
 
