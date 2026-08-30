@@ -20,6 +20,11 @@ data/sources/fda_firms.json
 *.tmp
 .DS_Store
 
+# Screen recordings and the edited video. Large binaries, and the deliverable is a link to
+# an unlisted upload rather than a file in the repo.
+*.mov
+*.mp4
+
 # NOT ignored, deliberately: data/raw_html/*.html.gz — the markup EDGAR served, and the only
 # source the build reads. 21 MB compressed to 1.9 MB.
 
