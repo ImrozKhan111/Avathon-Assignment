@@ -44,8 +44,9 @@ hold it. Do not walk through the diagram.
 > Hi guys, my name is Imroz. This is my assignment video for Track A, agentic AI, and I've
 > picked the supply chain scenario.
 >
-> What I've built is this. You ask it a question about a drug supplier in plain English, and it
-> goes and finds the answer across FDA records and company filings. That's it on screen.
+> What I've built is a chatbot. That's it on screen. You ask it a question about a drug
+> supplier in plain English, and it goes and finds the answer across FDA records and company
+> filings.
 >
 > So who's it for. A supply risk analyst at a hospital group or a drug distributor, deciding
 > whether to keep buying from a supplier. Right now that means three websites. FDA's shortage
