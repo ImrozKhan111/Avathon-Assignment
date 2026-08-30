@@ -83,13 +83,13 @@ below it. Then the browser for the live beat, then back to the PDF for decision 
 > Three design decisions I'd defend. How the agents are orchestrated, where I drew the lines
 > between them, and what the system does when it isn't sure.
 >
-> **One. LangGraph, but I kept the validation out of it.** Most of the pipeline is fixed. Gate,
+> **One. Orchestration, and I went with LangGraph.** Most of the pipeline is fixed. Gate,
 > linker, planner, synthesizer. What the model writes is the middle: how many SQL nodes and doc
 > nodes a question needs, and which wait for which. You don't know that until the planner comes
 > back, so I needed something that fires off a wave decided at runtime.
 >
-> What I didn't hand over is the checking. A graph written by a model is untrusted input, so a
-> typed schema throws out cycles and dangling edges before anything runs.
+> I kept the checking though. A graph written by a model is untrusted input, so a typed schema
+> throws out cycles and dangling edges before anything runs.
 >
 > CrewAI and AutoGen I ruled out for a different reason. In both of those, agents talk to each
 > other in plain English. One writes a paragraph, the next one reads it and writes another. And
