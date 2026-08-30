@@ -53,14 +53,15 @@ hold it. Do not walk through the diagram.
 > supplier in plain English, and it finds the answer across all three.
 >
 > A lot of what they ask is simple enough. How many recalls has this supplier had since 2024.
-> Which of my drugs are in shortage right now. The hard ones are where you need both sides at
-> once. Say, which of my suppliers are failing and how badly, and then, for the one that
-> worries me, what has that company said about it itself.
+> Which of my drugs are in shortage right now. The hard ones need two of those sources at the
+> same time. Say, which of my suppliers are failing and how badly — that's the FDA records. And
+> then, for the one that worries me, what has that company said about it itself. That part is
+> only in their own filings.
 >
-> Those two live in completely different data. The first is structured — seventeen thousand
-> recalls, sixteen hundred shortages, fourteen hundred firms, in a database. The second isn't.
-> That's the company writing about itself. And the only thing tying them together is a company
-> name, spelled differently in each.
+> And those two are completely different kinds of data. The FDA side is structured. Seventeen
+> thousand recalls, sixteen hundred shortages, fourteen hundred firms, sitting in a database.
+> The filings aren't. That's just prose, the company writing about itself. The only thing tying
+> the two together is a company name, and it's spelled differently in each.
 >
 > So why agents. There were two obvious alternatives and I want to say why I didn't take
 > either.
