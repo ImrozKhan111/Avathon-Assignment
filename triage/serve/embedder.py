@@ -1,22 +1,26 @@
 """A real sentence embedder for the dense half of retrieval, measured against the alternative.
 
 WHY THIS REPLACED LSA. The dense side was TF-IDF into a truncated SVD, chosen so the build
-would need no model and no network. Measured on six questions phrased the way a person asks
-them — deliberately avoiding the vocabulary of the section that answers them, with the
-document's own headings as ground truth — it earns nothing:
+would need no model and no network. On the 924-chunk corpus that included EX-10 supply
+agreements, measured on six paraphrases with the contract heading as ground truth, LSA scored
+zero and fusing it with BM25 was WORSE than BM25 alone:
 
     recall@5     bm25 1/6   lsa 0/6   minilm 2/6   bm25+lsa 1/6   bm25+minilm 3/6
-    recall@10    bm25 2/6   lsa 0/6   minilm 2/6   bm25+lsa 1/6   bm25+minilm 3/6
 
-LSA scores zero, and fusing it with BM25 is WORSE than BM25 alone at k=10 — it displaces good
-candidates with noise. The reason is structural rather than tuning: LSA learns which terms
-co-occur from the corpus it is given, and 924 chunks cannot teach it that "can the buyer end
-the deal early" is about a TERMINATION clause. A model pretrained on far more text already
-knows.
+The reason was structural rather than tuning: LSA learns which terms co-occur from the corpus
+it is given, and a corpus that size cannot teach it that "can the buyer end the deal early" is
+about a TERMINATION clause. A model pretrained on far more text already knows.
+
+WHAT THE CURRENT CORPUS SAYS. The agreements were removed — they predated the FDA feeds by
+years — leaving 207 risk-factor passages, and on that corpus the argument no longer measures.
+BM25 and MiniLM tie at 3/6 in the top five and fusion scores 2; at k=10 MiniLM edges ahead 4
+to 3. One genre and two hundred passages is too small to separate two retrievers, which is
+the honest reading rather than evidence either way. Both halves are kept because the cost is
+one matmul, and `eval/run_paraphrase.py` is what would say when that stops being true.
 
 WHAT IT COSTS, AND WHERE. `sentence-transformers` pulls torch — 28 packages. So the chunk
-vectors are computed at BUILD time and committed (0.71 MB as float16; cosine drift 2.4e-07,
-which is nothing), and only the QUERY needs the model at serve time. The offline build
+vectors are computed at BUILD time and committed (float16; cosine drift 2.4e-07, which is
+nothing), and only the QUERY needs the model at serve time. The offline build
 therefore stays on its four packages, exactly as with LangGraph, and
 `tests/test_module_map.py` enforces that nothing in `core` or `build` imports this module.
 

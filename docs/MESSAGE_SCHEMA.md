@@ -71,7 +71,7 @@ nothing about columns.
    {"id": "top_firms", "kind": "sql", "depends_on": [], "subjects": ["shortages"],
     "mentions": [], "question": "which firms have the most shortage records"},
    {"id": "termination", "kind": "docs", "depends_on": ["top_firms"], "subjects": [],
-    "mentions": [], "question": "what do those firms' contracts say about termination"}],
+    "mentions": [], "question": "what do those firms' filings say about manufacturing risk"}],
  "notes": "the second node needs the first's answer"}
 ```
 

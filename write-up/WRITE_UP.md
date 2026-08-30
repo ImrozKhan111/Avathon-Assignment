@@ -16,20 +16,22 @@ do: Class I means a reasonable probability of serious injury or death, Class III
 to cause any. 1,739 are Class I, and almost all recalls are the firm's own decision rather
 than FDA-mandated. Both resolve to 1,440 firms.
 
-The second needs the company's own words. Twenty documents, both kinds filed publicly with
-the US Securities and Exchange Commission, which obliges listed companies to disclose what a
-shareholder would want to know — so this is a supplier describing itself, on the record.
-Fourteen are **supply agreements**, contracts between a manufacturer and its buyer, and they
-carry most of the corpus at 717 of 924 passages: exclusivity, notice periods, remedies for
-failed delivery, termination. Six are **risk-factor sections** of annual reports — a
-company's own account of what could go wrong — where 53 of 207 passages concern supply, and
-Pfizer's lists "recalls, supply disruptions or shortages" among its manufacturing risks. The
-agreements were filed 2001–2006 and the risk factors 2012–2025, a gap section 4 returns to.
+The second needs the company's own words: six **risk-factor sections** of annual reports,
+filed 2012–2025 with the US Securities and Exchange Commission, which obliges listed
+companies to disclose what a shareholder would want to know. This is a supplier's own account
+of what could go wrong, on the record — 207 passages, of which 53 concern supply. Pfizer's
+lists "recalls, supply disruptions or shortages" among its manufacturing risks.
+
+The corpus also held fourteen EX-10 supply agreements. They were removed rather than
+explained: every one was filed 2001–2006, at least six years before the shortage feed begins,
+and none is a contract the reader is party to, so joining one to a 2026 shortage produced
+fluent answers about nothing. That cost 78% of the passages. Deleting a premise that does not
+hold is cheaper than carrying a caveat that says so.
 
 **Why agentic rather than one prompt or a classical model.** A classical model is the wrong
 shape — this is retrieval and aggregation over data that already holds the answer, not
 prediction. One prompt fails on two counts. 
-**Context:** 69 column definitions, 924 passages
+**Context:** 69 column definitions, 207 passages
 and a conversation do not fit, and stuffing them degrades the answer long before it truncates.
 Information has to arrive progressively — the planner sees table subjects but no columns, the
 SQL agent sees a catalogue slice chosen for its question, the document agent only passages scoped
@@ -51,18 +53,20 @@ key. Each mention stores its evidence sentence, which pays two ways: an ambiguou
 becomes a question a person can adjudicate, and a citation traces to the sentence justifying
 it.
 
-**Structured parsing** Chunk boundaries decide what retrieval can
-find, so they come from the markup: the HTML is parsed into sections and blocks, and a chunk
-is packed from whole blocks within one section, carrying its heading path and offsets.
-Fixed-size splitting cuts mid-clause, and a passage spanning two obligations answers neither.
+**Structured parsing** Chunk boundaries decide what retrieval can find, so they come from the
+markup rather than a word count: the filing is parsed into blocks and a chunk packs whole
+blocks, keeping the character offsets a citation resolves against. Fixed-size splitting cuts
+mid-clause, and a passage spanning two risks answers neither. An Item 1A extract is flattened
+prose declaring no sections, so headings come back empty — here the machinery earns its place
+on block boundaries and offsets, not on hierarchy.
 
 **Retrieval: BM25 and sentence embeddings, no vector database.** Sparse is SQLite FTS5, dense
 is `all-MiniLM-L6-v2`, fused by reciprocal rank fusion — rank order only, so BM25 magnitudes
-never have to be normalised against cosine similarity. At 924 chunks an ANN index would be
-premature. Both halves are needed because people paraphrase: lexical search cannot reach a
-passage that shares no words with the question, and the dense half is measured on exactly
-that. Chunk vectors are computed at build time and committed, so only the question needs the
-model.
+never have to be normalised against cosine similarity. At 207 chunks an ANN index would be
+premature. The dense half is there because people paraphrase and lexical search cannot reach
+a passage sharing no words with the question — on this corpus that is an argument rather than
+a result, and section 3 says so. Chunk vectors are computed at build time and committed, so
+only the question needs the model.
 
 **Orchestration on LangGraph.** `Send` with a dispatcher loop runs a dependency chain of any depth and SQLite checkpointer resumes a paused clarification across a process restart. CrewAI and AutoGen were
 rejected: both model agents as conversational peers, and free-form inter-agent chat is the failure mode this design makes structurally impossible.
@@ -71,15 +75,20 @@ rejected: both model agents as conversational peers, and free-form inter-agent c
 
 Nine evaluation suites. Deterministic: linker **29/29**, retrieval **18/18**, catalogue
 **74/74**, plus 7/7 on questions that describe a column rather than name it ("recalls the
-company chose to make itself" reaching `voluntary_mandated`). On questions worded without the
-vocabulary of the passage answering them, fusion retrieves **3 of 6** against BM25's 1.
-Against Haiku 4.5: planner **60/60**, SQL agent **55/55**, gate **34/39**. 432 unit tests,
-~3s, offline.
+company chose to make itself" reaching `voluntary_mandated`). Against Haiku 4.5: planner
+**60/60**, SQL agent **55/55**, gate **34/39**. 433 unit tests, ~3s, offline.
+
+**The dense half is not earning its keep here.** On six questions worded without the
+vocabulary of the passage that answers them, BM25 and the embedder tie at 3 of 6 in the top
+five and fusing them scores 2 — RRF spends a slot on a candidate neither ranked highly. The
+same eval on the deleted contracts had fusion ahead 3 to 1. One genre and 207 passages is too
+small a corpus to separate two retrievers, which is the honest reading; both are kept because
+the cost is a matmul, and the eval is the thing that would say when it stops being worth it.
 
 **Failures found**
 
-- *Silent row loss, and unguessable literals.* An unconditional `INNER JOIN` turned 20
-  documents into 6 once a breakdown was added. `status = 'ongoing'` returned zero rows, which
+- *Silent row loss, and unguessable literals.* An unconditional `INNER JOIN` dropped every
+  document whose registrant is not in the firm table, the moment a breakdown was added. `status = 'ongoing'` returned zero rows, which
   reads like a true absence; the prompt now carries complete value lists, and `availability`
   holds both `Unavailable` and `Unvailable`, the feed's own typo.
 
@@ -90,17 +99,17 @@ Against Haiku 4.5: planner **60/60**, SQL agent **55/55**, gate **34/39**. 432 u
 
 ## 4. Production & limitations
 
-- **Coverage** The halves meet thinly. Risk factors overlap the FDA records in time; the
-  agreements do not — the newest was filed in 2006, six years before the shortage feed
-  begins, so they are evidence of what such contracts say rather than of the terms governing
-  anything in the tables. Only a few firms carry enough of both sides to support a
-  cross-source question at all. `python -m data.audit` reports this as queries, not claims.
+- **Coverage** The halves now meet in time — filings 2012–2025 against feeds running to 2026
+  — but narrowly in companies. Six registrants disclose against 1,440 firms in the tables;
+  60 are named somewhere in a filing, and two carry enough of both sides to support a
+  cross-source question comfortably. `python -m data.audit` reports this as queries, not
+  claims, and should be run before believing any framing including this one.
 - **No identity** No RBAC, ABAC or RLS or any other form of access control is established. App is designed to add these in the query plan and retrieval flows if required.
 - **Regression testing.** Evaluation runs do not persist as a result, nothing measures
   latency, and neither the cases nor the checks carry a version.
 - **Retrieval stops at fusion; entity linking stops at companies.** RRF is rank fusion, not
-  reranking. ORG links 312 of 1,398 mentions; DRUG links 8 of 251, because documents write
-  brand names and the tables hold molecules.
+  reranking. ORG links 41 of 124 entities; DRUG links 4 of 57, because filings write brand
+  names and the tables hold molecules.
 - **Structured logs, no monitoring**, and an unversioned catalogue: latency, tokens and
   outcome are emitted per call but nothing aggregates them, and renaming a metric silently
   invalidates stored plans.

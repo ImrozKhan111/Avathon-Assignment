@@ -8,7 +8,7 @@
 | **Track** | A — Agentic / Multi-Agent AI |
 | **Scenario** | S1 — Supply Chain Risk & Optimization |
 | **Problem** | Supplier due diligence. *Which of my suppliers are failing, and how badly?* — then, about the one that worries you, *have they disclosed anything about it themselves?* |
-| **Data** | Real, candidate-sourced, open: [openFDA](https://open.fda.gov/) (drug shortages, enforcement/recalls, NDC product listings) and [SEC EDGAR](https://www.sec.gov/edgar) (EX-10 supply agreements, 10-K Item 1A risk factors). Committed as a dated snapshot; no synthetic data. |
+| **Data** | Real, candidate-sourced, open: [openFDA](https://open.fda.gov/) (drug shortages, enforcement/recalls, NDC product listings) and [SEC EDGAR](https://www.sec.gov/edgar) 10-K Item 1A risk factors). Committed as a dated snapshot; no synthetic data. |
 | **Agents** | 5 — gate, planner, SQL planner, document retriever, synthesizer (+ an offline entity extractor) |
 | **Orchestration** | LangGraph — `Send` fan-out for the typed DAG, `interrupt()` + a SQLite checkpointer for clarifications. The offline build never imports it. |
 | **Architecture** | [`write-up/architecture.svg`](write-up/architecture.svg) — build time, the artefacts it produces, and which agent reads which |
@@ -20,7 +20,7 @@
 | **Data audit** | `python -m data.audit` — what the data does and does not support, as queries rather than claims |
 
 A question-answering system over **real** pharmaceutical supply-chain data — FDA drug
-shortages and recalls on the structured side, SEC supply agreements and risk disclosures on
+shortages and recalls on the structured side, SEC risk disclosures on
 the unstructured side — where the interesting questions need both.
 
 Everything here is real. There is no synthetic generator: the structured tables come from
@@ -32,8 +32,8 @@ build is reproducible from a clean clone without touching the network.
 | Question | Sources |
 |---|---|
 | "Which firms have the most drug shortages?" | structured only (SQLite) |
-| "What's the remedy if a supplier delivers late?" | contract prose only (retrieval) |
-| "How many shortages does Hospira have, and what does its contract say about termination for breach?" | both, in one answer |
+| "What does Pfizer say about its own supply risk?" | disclosure prose only (retrieval) |
+| "How many recalls does Pfizer have, and what does its 10-K say about manufacturing risk?" | both, in one answer |
 
 You cannot know at build time which a question needs. That runtime routing is the whole
 justification for the architecture: the planner in `triage/serve/planner.py` turns one
@@ -53,11 +53,10 @@ the firms the SQL node resolves scope what the docs node retrieves.
 | `firms` | 1,466 | resolved from the above |
 | `products` | — | `drug/ndc.json`, per firm |
 
-**Unstructured** — 20 documents, 924 retrievable chunks.
+**Unstructured** — 6 documents, 207 retrievable chunks.
 
 | Corpus | Docs | Typical size | Source |
 |---|---|---|---|
-| `corpus/contracts/` | 14 | 1.5k–20k words | EDGAR `EX-10` supply agreements |
 | `corpus/filings/` | 6 | 1.2k–26k words | 10-K Item 1A supply-risk extracts |
 | `corpus/warning_letters/` | 0 | 1.5k–2.5k words | FDA CGMP letters — **see caveat below** |
 
@@ -83,7 +82,7 @@ EOF
 python ui.py                 # a multi-turn web UI on :8000, stdlib only
 python cli.py "which firms have the most drug shortages"
 python cli.py "what is the remedy if a supplier delivers late"
-python cli.py "how many shortages does Hospira have and what does its contract say about termination for breach"
+python cli.py "how many recalls does Pfizer have and what does its 10-K say about manufacturing risk"
 ```
 
 `data.build` is the only build step: snapshot → SQLite → BM25 index → entity mentions →
@@ -96,7 +95,7 @@ Three inputs are committed and everything else is derived from them:
 | | | |
 |---|---|---|
 | `data/sources/*.json.gz` | 5.5 MB | the openFDA snapshot |
-| `data/corpus/**/*.txt` | 1.3 MB | 20 SEC documents |
+| `data/corpus/**/*.txt` | — | 6 SEC documents |
 | `data/extractions.json` | 1.0 MB | entity extraction, 884 model calls, cached by chunk hash |
 | `data/supply_qa.db` | derived | rebuilt by `data.build` in seconds — not committed |
 | `data/sessions.db` | runtime | conversation history — not committed |
@@ -108,7 +107,7 @@ address in the User-Agent, and it has to be **yours**: there is no default, by d
 ```bash
 echo "SEC_CONTACT_EMAIL=you@example.com" >> .env
 python -m data.fetch_fda                        # openFDA -> data/sources/*.json.gz
-python -m data.fetch_docs contracts filings     # EDGAR   -> data/raw_html/ + data/corpus/
+python -m data.fetch_docs filings               # EDGAR   -> data/raw_html/ + data/corpus/
 python -m data.build                            # rebuild everything from the new source
 ```
 
@@ -116,7 +115,7 @@ python -m data.build                            # rebuild everything from the ne
 
 Two separate things, deliberately not merged.
 
-**`pytest -q`** — 214 tests, offline, no key, ~3s. It pins the *contract* around each model
+**`pytest -q`** — 433 tests, offline, no key, ~3s. It pins the *contract* around each model
 call: that a refusal maps to the right exception, that a provider outage is never reported as
 a refusal, that a hallucinated metric cannot be constructed, that a failed node's dependents
 are skipped rather than run unscoped. A fake client is injected, so this runs on a plane.
@@ -239,7 +238,7 @@ Each of these is a one-file change, because the boundaries were drawn to make it
   gate has neither and never touches the database. Widening any of those is how a component
   starts quietly duplicating another. → `triage/planner.py`, `triage/sql_agent.py`
 - **A typed dependency DAG, not a list of subquestions.** "Which firms have the most
-  shortages, and what do their contracts say about termination" is one node feeding another:
+  recalls, and what do their filings say about manufacturing risk" is one node feeding another:
   the document search cannot start until the ranking names the firms. Nodes with no edge
   between them run concurrently; a `depends_on` edge carries the upstream rows down so the
   document search is *scoped* to those firms. Run that unscoped and you get a fluent,
@@ -351,16 +350,17 @@ Stated plainly rather than left to be discovered:
   reviewed a single answer, so every quality claim here is the system marking its own
   homework against cases I wrote — and whether "Endo" resolved to the right registrant is
   not my judgement to make.
-- **The two sources are on unrelated clocks, and the snapshot has no history.** Every supply
-  agreement was filed 2001–2006; the shortage feed does not begin until 2012, six years after
-  the newest contract. So "Hospira has 195 shortages and its contract says X about
-  termination" joins a 2026 fact to a document predating the entire feed — fair evidence of
-  what these agreements typically say, wrong if read as the terms governing that shortage.
-  Both feeds are also cut mid-2026, so the newest year holds about eight months against full
-  prior ones. Both are now warned about deterministically, after synthesis, because the SQL
-  agent is told and the synthesiser never sees the catalogue. What CANNOT be fixed here is
-  that the schema is a single overwritten snapshot with no as-of dimension: you cannot ask
-  what the shortage list looked like in March, and no caveat makes that answerable.
+- **The snapshot has no history.** The two sources used to be on unrelated clocks — the EX-10
+  supply agreements were filed 2001–2006 against a shortage feed beginning in 2012 — and
+  those documents have been removed rather than caveated. What is left overlaps: filings
+  2012–2025, feeds running to 2026. The guard that caught the gap stays, because the next
+  document set added here could reintroduce it silently.
+
+  Both feeds are cut mid-2026, so the newest year holds about eight months against full prior
+  ones; that is warned about deterministically, after synthesis, because the SQL agent is
+  told and the synthesiser never sees the catalogue. What CANNOT be fixed here is that the
+  schema is a single overwritten snapshot with no as-of dimension: you cannot ask what the
+  shortage list looked like in March, and no caveat makes that answerable.
 - **The catalogue is unversioned.** `catalog/catalog.yaml` is editable without touching code,
   which is the point — but it carries no version and has no migration path. Renaming a metric
   silently invalidates every stored plan and eval case naming it, and nothing detects the
@@ -376,8 +376,9 @@ Stated plainly rather than left to be discovered:
   than BM25 alone). Chunk vectors are computed at build time and committed, so only the query
   needs the model — but a clone without `sentence-transformers` silently falls back to LSA and
   answers paraphrases worse. The eval sees that; nothing else announces it.
-- **The corpus is thin.** 20 documents and 924 chunks. Sole-source language appears in only
-  2 chunks, so some questions have very few correct targets.
+- **The corpus is thin.** 6 documents and 207 chunks, one genre, six registrants. Sole-source
+  language appears in 3 chunks, so some questions have very few correct targets — and with a
+  corpus this small the retrieval eval cannot separate BM25 from the embedder.
 - **Risk-factor extraction is imperfect.** Item 1A boundaries vary across registrants; the
   extractor picks the widest valid span and filters to supply-bearing paragraphs, but some
   non-risk prose (executive bios, R&D spend) survives into the index.

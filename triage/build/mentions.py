@@ -25,7 +25,7 @@ statistics could not settle.
 WHAT IS STORED, AND WHY UNLINKED MENTIONS ARE KEPT
 
 Seragen, Hollister-Stier, McKesson and Cardinal Health are real companies with no row in
-`firms` — 14 of 20 documents are filed by one. They will be typed ORG correctly and fail to
+`firms`, and the filings name them constantly. They will be typed ORG correctly and fail to
 link, every time. That is not a bug; it is the honest signal that `firms` is a registrant
 table rather than a company table. Storing them makes it visible instead of leaving someone
 to conclude the matcher is broken.

@@ -74,9 +74,8 @@ def compile(plan, rbac_denied_tables: set[str] | None = None) -> tuple[str, list
     # LEFT, not INNER, and this is not a preference. Every many→one step preserves exactly
     # the grain rows, one apiece, so COUNT(*) stays correct; the two forms then differ in
     # one case only — a NULL or orphaned FK — where INNER drops the row and LEFT keeps it.
-    # INNER was silently wrong there: `document_count` by firm returned 6 of 20 documents,
-    # because 14 warning letters have no registrant, and a smaller number was the only
-    # symptom. A 1:many step reaches here only when `_survives_fanout` proved the metrics
+    # INNER was silently wrong there: `document_count` by firm dropped every document whose
+    # registrant is not in `firms`, and a smaller number was the only symptom. A 1:many step reaches here only when `_survives_fanout` proved the metrics
     # are anchored to the fanned table, where LEFT is what makes the zeros appear at all.
     #
     # Parameters are collected in EMISSION order, not plan order: ON clauses are bound

@@ -2,7 +2,8 @@
 
 Replaces dictionary lookup, which could only ever find names it already had. Searching 1,440
 known firm names through the corpus finds firms and nothing else, misses every company absent
-from the table — 14 of 20 documents are filed by one — and, lacking any notion of TYPE, has
+from the table — the filings name suppliers and distributors that have no row — and, lacking
+any notion of TYPE, has
 to guess from string statistics whether "China" is a company. It is not: it is a GEO, and a
 type label settles in one field what capitalisation ratios and document-frequency thresholds
 could not settle at all.
@@ -10,7 +11,7 @@ could not settle at all.
 Three properties make this affordable to run and safe to trust.
 
 INCREMENTAL. Every result is cached against a hash of (chunk text, model, prompt version).
-Adding ten documents costs ten calls, not 1,240. Editing the prompt changes the version and
+Adding ten documents costs ten calls, not one per chunk in the corpus. Editing the prompt changes the version and
 costs all of them, which is the correct price for changing what extraction means.
 
 CONSTRAINED. The type and predicate vocabularies are closed, so output can be dispatched on.

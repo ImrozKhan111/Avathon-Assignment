@@ -7,8 +7,8 @@ and what was ruled out, 1.5 min results and what didn't work, 0.5 min what's nex
 also says **do not narrate code line by line** — so every screen below is either a diagram, a
 terminal running, or a file open at one specific thing.
 
-Total spoken words ≈ 840. That is 5:15 at a normal pace, so it needs a brisk one — or
-cut decision three, as the notes at the bottom say. Read it once, then say
+Total spoken words ≈ 920. That is 5:45 at a normal pace, so it needs a brisk one — or cut
+decision three, as the notes at the bottom say. Read it once, then say
 it rather than reading it on camera.
 
 ---
@@ -21,21 +21,22 @@ DAG.
 > Supplier due diligence asks two things. Which suppliers are failing and how badly — and
 > then, about the one that worries you, has the company said anything about it itself.
 >
-> The first half is FDA records: 17,897 recalls, 1,624 shortages, 1,440 firms, current to
-> August 2026. The second is the company's own words — Pfizer's 10-K lists "recalls, supply
-> disruptions or shortages" among its manufacturing risks. The join between them is a company
-> name spelled five different ways.
+> The first half is FDA records: 17,897 recalls back to 2006, 1,624 shortages back to 2012,
+> 1,440 firms, pulled in August 2026. The second is the company's own words — six 10-K
+> risk-factor sections, where Pfizer lists "recalls, supply disruptions or shortages" among
+> its manufacturing risks. The join between them is a company name spelled five ways.
 >
 > That is not a prediction problem, so classical ML is the wrong shape. And it is not one
-> prompt either, on two counts. Context — 69 column definitions and 924 passages do not fit,
+> prompt either, on two counts. Context — 69 column definitions and 207 passages do not fit,
 > and stuffing them degrades the answer long before it truncates. And order — you don't know
 > whose disclosures to search until the query has told you which firms are failing. A system
 > that can't represent that dependency either guesses the order, or runs both halves at once
 > and answers confidently about the wrong companies.
 >
-> One thing up front, because I found it late: only tens of firms carry enough of both halves
-> to support a cross-source question. `python -m data.audit` prints that as queries, not
-> claims.
+> One thing up front. The corpus also held fourteen EX-10 supply agreements and I deleted
+> them: all filed before 2006, years ahead of the shortage feed, none a contract the user is
+> party to. Joining one to a 2026 shortage read fluently and meant nothing. That cost 78% of
+> my passages. `python -m data.audit` prints what is left as queries, and it is narrow.
 
 ## 1:00–3:00 · Decisions, and what I ruled out
 
@@ -55,10 +56,9 @@ payload. Then `triage/serve/semantic.py` at the fan-out check — *point*, don't
 > free-form agent chat is the failure mode I wanted to make structurally impossible.
 >
 > **Two — five agents, split where the information changes**, not by task tidiness. The
-> planner deliberately never sees column definitions; if it could, it would start writing
-> plans it has no way to validate. I tried a separate reframing agent and a separate scope
-> check — both re-read the same conversation and knew nothing the gate didn't, so I merged
-> them back.
+> planner never sees column definitions; if it could, it would start writing plans it has no
+> way to validate. I tried a separate reframing agent and a separate scope check — both
+> re-read the same conversation and knew nothing the gate didn't, so I merged them back.
 >
 > **Three — the model never writes SQL.** It fills a typed plan and a deterministic compiler
 > turns that into parameterised SQL. Metric and column names are enums built from the
@@ -76,9 +76,14 @@ executor.
 
 > Nine evaluation suites; the deterministic ones run on every commit. Linker 29 of 29,
 > document retrieval 18 of 18, catalogue retrieval 74 of 74, and 7 of 7 on questions that
-> describe a column rather than name it. 432 unit tests. The suites that make live model calls run
-> only when I run them — which is exactly where a model regression would hide, and the
+> describe a column rather than name it. 433 unit tests. The suites that make live model calls
+> run only when I run them — which is exactly where a model regression would hide, and the
 > write-up says so.
+>
+> One number I will not dress up: on what is left, BM25 and the embedder tie and fusing them
+> is slightly worse. On the corpus I deleted, fusion was clearly ahead. Two hundred passages
+> of one genre cannot separate two retrievers, and I would rather say so than quote the old
+> number.
 >
 > But the interesting part is the three bugs evaluation caught that review didn't.
 >
@@ -86,14 +91,14 @@ executor.
 > 1,440. Hospira was being counted once per shortage. Right order of magnitude, no error, and
 > completely invisible in review. It's now refused by a cardinality check on the join graph.
 >
-> **Silent row loss.** An unconditional INNER JOIN turned "20 documents" into "6" the moment
-> you added a breakdown, because 14 warning letters have no registrant. Adding a breakdown
-> changed the total, which a breakdown must never do.
+> **Silent row loss.** An unconditional INNER JOIN dropped every document with no registrant
+> the moment you added a breakdown. Adding a breakdown changed the total, which a breakdown
+> must never do.
 >
 > **Unguessable values.** The model wrote `status = 'ongoing'` and got zero rows — which
 > reads exactly like a true absence. The prompt now carries the complete value list for
-> low-cardinality columns. My favourite example: the availability column contains both
-> "Unavailable" and "Unvailable" — the feed's own typo. No model invents that.
+> low-cardinality columns. The availability column contains both "Unavailable" and
+> "Unvailable", the feed's own typo. No model invents that.
 >
 > What still doesn't work: this replan loop detects *empty* results, not *wrong* ones. If
 > retrieval confidently returns the wrong passages, nothing catches it.

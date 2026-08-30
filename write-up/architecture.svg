@@ -46,13 +46,13 @@
   <text class="lbl" x="32" y="242" fill="#b06218">UNSTRUCTURED</text>
   <rect class="box bld" x="32" y="252" width="176" height="46"/>
   <text class="t" x="44" y="271">SEC EDGAR</text>
-  <text class="b" x="44" y="287">10-K risk factors · agreements</text>
+  <text class="b" x="44" y="287">10-K Item 1A risk factors</text>
 
   <path class="flow" d="M120,298 L120,320"/>
   <rect class="box bld" x="32" y="322" width="176" height="58"/>
   <text class="t" x="44" y="341">structured parse</text>
   <text class="b" x="44" y="357">markup, not flat text</text>
-  <text class="b" x="44" y="371">chunks keep heading + offsets</text>
+  <text class="b" x="44" y="371">chunks keep block edges + offsets</text>
 
   <path class="flow" d="M120,380 L120,402"/>
   <rect class="box bld" x="32" y="404" width="176" height="70"/>
@@ -61,7 +61,7 @@
   <text class="t" x="44" y="423">extract entities</text>
   <text class="b" x="44" y="439">typed, with evidence sentence</text>
   <text class="b" x="44" y="453">cached by content hash, so a</text>
-  <text class="b" x="44" y="467">rebuild costs 60 calls not 924</text>
+  <text class="b" x="44" y="467">rebuild costs nothing, not 207</text>
 
   <path class="flow" d="M208,439 L232,439"/>
   <rect class="box bld" x="234" y="404" width="170" height="70"/>

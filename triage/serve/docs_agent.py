@@ -47,7 +47,8 @@ class DocsAgent:
 
     def _authored_chunks(self, firm_ids: list[str]) -> set[str]:
         """Chunks from documents these firms FILED. Empty when they filed none, which is the
-        common case — 14 of 20 documents have no firm at all."""
+        common case: six registrants filed this corpus and the questions name far more
+        companies than that."""
         q = ",".join("?" * len(firm_ids))
         return {r[0] for r in self.con.execute(
             f"SELECT ch.chunk_id FROM chunks ch JOIN documents d ON d.doc_id = ch.doc_id "
