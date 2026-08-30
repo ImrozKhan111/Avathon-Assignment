@@ -5,10 +5,23 @@ and RTF. Adding a rendering dependency for one two-page document is a worse trad
 lines that emit the PDF directly: base-14 fonts need no embedding, and the widths below are
 the standard Helvetica metrics, so line breaking is measured rather than guessed.
 
+An `![alt](file.png)` line embeds the image. PNG is the one format that needs no decoding to
+get into a PDF: its IDAT is already zlib, and its per-scanline filtering is exactly what
+`/Predictor 15` means to a PDF `/FlateDecode`. So the bytes are copied across verbatim, and
+the only requirement is that the file be 8-bit RGB and non-interlaced.
+
+`architecture.png` is a raster of `architecture.svg` — the SVG is the source, and PDF has no
+notion of one. Regenerate it whenever the diagram changes:
+
+    chrome --headless --screenshot=architecture.png --window-size=1200,700 \\
+           --force-device-scale-factor=3 file://$PWD/architecture.svg
+
     python write-up/md2pdf.py write-up/WRITE_UP.md write-up/WRITE_UP.pdf
 """
 from __future__ import annotations
+import os
 import re
+import struct
 import sys
 import zlib
 
@@ -102,9 +115,40 @@ def wrap(sp: list[tuple[str, bool]], size: float, avail: float) -> list[list[tup
     return lines or [[]]
 
 
-def build(md: str) -> bytes:
+def png(path: str) -> tuple[int, int, bytes]:
+    """PNG -> a PDF image XObject, with the pixel data untouched.
+
+    Both formats compress with zlib and both filter each row against the one above it, so a
+    conformant PNG *is* a conformant PDF image stream once the parameters are declared. The
+    assertion is narrow on purpose: a palette or an alpha channel would need real decoding,
+    and silently mangling the diagram is worse than refusing to build.
+    """
+    d = open(path, "rb").read()
+    if d[:8] != b"\x89PNG\r\n\x1a\n":
+        raise SystemExit(f"{path}: not a PNG")
+    w, h, depth, colour, _, _, interlace = struct.unpack(">IIBBBBB", d[16:29])
+    if (depth, colour, interlace) != (8, 2, 0):
+        raise SystemExit(f"{path}: need 8-bit RGB, non-interlaced "
+                         f"(got depth={depth} colour={colour} interlace={interlace})")
+    idat, i = bytearray(), 8
+    while i < len(d):
+        n, kind = struct.unpack(">I", d[i:i + 4])[0], d[i + 4:i + 8]
+        if kind == b"IDAT":
+            idat += d[i + 8:i + 8 + n]
+        elif kind == b"IEND":
+            break
+        i += 12 + n
+    return w, h, (b"<< /Type /XObject /Subtype /Image /Width %d /Height %d "
+                  b"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode "
+                  b"/DecodeParms << /Predictor 15 /Colors 3 /BitsPerComponent 8 "
+                  b"/Columns %d >> /Length %d >>\nstream\n" % (w, h, w, len(idat))
+                 + bytes(idat) + b"\nendstream")
+
+
+def build(md: str, base: str = "") -> bytes:
     avail = PAGE_W - 2 * MARGIN_X
     pages, ops, y = [], [], PAGE_H - MARGIN_TOP
+    images: dict[str, tuple[int, int, bytes]] = {}     # path -> (px w, px h, XObject)
 
     def flush():
         if ops:
@@ -151,9 +195,27 @@ def build(md: str) -> bytes:
         if buf:
             yield ("- " if bullet else "") + " ".join(buf)
 
+    # `blocks` yields the image line untouched because it starts no bullet or heading.
     for s in blocks(md):
         if not s.strip():
             space(LEAD * 0.3); continue
+        img = re.fullmatch(r"!\[[^\]]*\]\(([^)]+)\)", s.strip())
+        if img:
+            src = os.path.join(base, img.group(1))
+            if src not in images:
+                images[src] = png(src)
+            pw, ph, _ = images[src]
+            w = avail
+            h = w * ph / pw
+            # No widow allowance for a figure: half of a diagram is not a diagram. If it does
+            # not fit below the text, it starts the next page whole.
+            if y - h - LEAD < MARGIN_BOT:
+                flush(); ops = []; y = PAGE_H - MARGIN_TOP
+            y -= h + LEAD * 0.5
+            ops.append(f"q {w:.2f} 0 0 {h:.2f} {MARGIN_X + (avail - w) / 2:.2f} {y:.2f} cm "
+                       f"/Im{list(images).index(src)} Do Q")
+            y -= LEAD * 0.5
+            continue
         if s.startswith("# "):
             space(LEAD * 1.15); emit(spans(s[2:]), 14.5, True, MARGIN_X); space(LEAD * 0.35)
         elif s.startswith("## "):
@@ -170,14 +232,20 @@ def build(md: str) -> bytes:
     flush()
 
     objs, kids = [], []
+    # Images occupy objects 5..4+n so the page objects that follow keep their simple stride.
+    nimg = len(images)
+    for n, (_, _, body) in enumerate(images.values()):
+        objs.append((5 + n, body))
+    xres = b"" if not nimg else (b" /XObject << %s >>" % b" ".join(
+        b"/Im%d %d 0 R" % (n, 5 + n) for n in range(nimg)))
     for i, content in enumerate(pages):
         stream = zlib.compress(content.encode("latin-1", "replace"))
-        objs.append((5 + i * 2, b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(stream)
-                     + stream + b"\nendstream"))
-        objs.append((6 + i * 2, b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] "
-                     b"/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents %d 0 R >>"
-                     % (PAGE_W, PAGE_H, 5 + i * 2)))
-        kids.append(6 + i * 2)
+        objs.append((5 + i * 2 + nimg, b"<< /Length %d /Filter /FlateDecode >>\nstream\n"
+                     % len(stream) + stream + b"\nendstream"))
+        objs.append((6 + i * 2 + nimg, b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] "
+                     b"/Resources << /Font << /F1 3 0 R /F2 4 0 R >>%s >> /Contents %d 0 R >>"
+                     % (PAGE_W, PAGE_H, xres, 5 + i * 2 + nimg)))
+        kids.append(6 + i * 2 + nimg)
 
     objs = [(1, b"<< /Type /Catalog /Pages 2 0 R >>"),
             (2, b"<< /Type /Pages /Count %d /Kids [%s] >>"
@@ -201,6 +269,6 @@ def build(md: str) -> bytes:
 
 if __name__ == "__main__":
     src, dst = sys.argv[1], sys.argv[2]
-    pdf = build(open(src).read())
+    pdf = build(open(src).read(), os.path.dirname(os.path.abspath(src)))
     open(dst, "wb").write(pdf)
     print(f"  {dst}  {len(pdf):,} bytes  {pdf.count(b'/Type /Page ')} pages")

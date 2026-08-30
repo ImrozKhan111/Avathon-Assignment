@@ -14,7 +14,8 @@ shortages" among its manufacturing risks (unstructured data).
 
 **Why agentic rather than one prompt or a classical model.** A classical model is the wrong
 shape — this is retrieval and aggregation over data that already holds the answer, not
-prediction. One prompt fails on two counts. **Context:** 69 column definitions, 924 passages
+prediction. One prompt fails on two counts. 
+**Context:** 69 column definitions, 924 passages
 and a conversation do not fit, and stuffing them degrades the answer long before it truncates.
 Information has to arrive progressively — the planner sees table subjects but no columns, the
 SQL agent sees a catalogue slice chosen for its question, the document agent only passages scoped
@@ -22,7 +23,7 @@ to the firm it was asked about.
 
 ## 2. Approach & algorithm decisions
 
-*`write-up/architecture.svg` shows the whole system on one page: what the offline build produces, and which agent reads which artefact.*
+![Build time, the artefacts it produces, and which agent reads which](architecture.png)
 
 **A typed plan, not generated SQL.** A typed plan separates intent from execution artefact, a plan is easy to work with and the llm can be constrained to only emit join type not how to be joined (read deterministically), metric definitions (SQL string added dynamically - reproducible) , easy to add security checks (no cross joins, max limits, join depth, rls etc) by processing the query plan before compiling SQL.
 
@@ -67,7 +68,7 @@ Nine evaluation suites. Deterministic: linker **29/29**, retrieval **18/18**, ca
 **74/74** plus 7/7 on questions never naming the column they need. Against Haiku 4.5: planner
 **60/60**, SQL agent **55/55**, gate **34/39**. 432 unit tests, ~3s, offline.
 
-**Failures found, and how.** Three by evaluation; two by checking a question that worked.
+**Failures found**
 
 - *Silent row loss, and unguessable literals.* An unconditional `INNER JOIN` turned 20
   documents into 6 once a breakdown was added. `status = 'ongoing'` returned zero rows, which
@@ -78,14 +79,12 @@ Nine evaluation suites. Deterministic: linker **29/29**, retrieval **18/18**, ca
   correct at an exact match — while Hospira, "a Pfizer Company", holds 161 recalls of its own.
   Which reading is right depends on the question, so the answer states which it used.
 
-**Still uncovered: agreement between nodes** — two nodes can each be right about different
-companies and synthesis will not notice.
 
 ## 4. Production & limitations
 
 - **Coverage** Both halves describe the same firms in the
   same period, but only tens of firms and 16 places carry enough of both to support a cross-source question.
-- **No identity** No RBAC, ABAC or RLS. Currently the app is personaless.
+- **No identity** No RBAC, ABAC or RLS or any other form of access control is established. App is designed to add these in query plan, retriaval flows if required.
 - **Regression testing.** Evaluation runs do not persist as a result, nothing measures
   latency, Neither the cases nor the checks carry a version.
 - **Retrieval stops at fusion; entity linking stops at companies.** RRF is rank fusion, not
