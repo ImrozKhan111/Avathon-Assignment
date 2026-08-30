@@ -95,13 +95,10 @@ below it. Then the browser for the live beat, then back to the PDF for decision 
 > rejected instead of interpreted.
 >
 > **Two. Progressive disclosure.** The one I said I'd come back to, and it's what decides where
-> the agents split. Every agent only sees what it needs for the decision it's making.
->
-> Take "which of my suppliers are failing, and what have they said about it". The planner only
-> needs to know that's two jobs and one depends on the other, so it never sees a single column.
-> The SQL agent does see columns, but only the slice its question could touch. And the document
-> agent doesn't know which companies to search for until the SQL side comes back and tells it.
-> One prompt searches everything, and gives you a confident answer about the wrong companies.
+> the agents split. Every agent only sees what it needs for the decision it's making. The
+> planner never sees a column. The SQL agent sees only the slice its question could touch. And
+> the document agent doesn't know which companies to search for until the SQL side comes back
+> and tells it.
 >
 > **Three, and I'd defend this hardest. Ambiguity has to be an answer.** The failure that
 > worries me was never a broken query. It's a good query that quietly counts the wrong rows.
