@@ -128,13 +128,11 @@ the page. Then the browser once more for the refusal.
 > Two things the evals caught that reading the code didn't.
 >
 > **Fan-out.** Count firms grouped by something in the shortages table and you get 1,624. There
-> are 1,440. Hospira has 195 shortages, so it gets counted 195 times. Right ballpark, no error
-> raised, and invisible unless you already know the number.
+> are 1,440, because Hospira gets counted once per shortage. Right ballpark, no error, invisible
+> unless you know the number. A check on the joins catches that plan and hands back the measure
+> that answers it properly.
 >
-> There's a check on the joins that catches that plan now. And it doesn't just refuse — it
-> hands back the measure that does answer it, so the question still gets a right answer.
->
-> The second is what happens when the data's got nothing to give you.
+> The second one is what happens when the data has nothing to give you.
 
 **Live, ~15s.** Type `what did each shortage cost us in lost revenue`. It is refused, naming
 the agent that stopped.
