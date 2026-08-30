@@ -64,8 +64,9 @@ hold it. Do not walk through the diagram.
 >
 > So why did I build this as an agent system. Because a question like that one has to be split
 > into pieces, the pieces have to run in a particular order, and each piece needs a different
-> slice of information to do its job. That's what agents give you. The two obvious alternatives
-> can't do it, and it's worth saying why.
+> slice of information to do its job. That's what agents give you.
+>
+> I did consider two other approaches, and I want to say why I ruled them out.
 >
 > A machine learning model is the wrong tool, because nobody's predicting anything. Ask how many
 > recalls Endo had last year and that number is already in the FDA records. You just have to go
