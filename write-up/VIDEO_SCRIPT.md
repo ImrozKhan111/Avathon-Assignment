@@ -67,14 +67,15 @@ and hold it. Do not walk through the diagram.
 > dangerous failure was never a malformed query. It is a well-formed query that quietly counts
 > the wrong rows.
 
-**Live, ~30s.** Type `how many recalls does Abbott have`. The run stops and renders two
-buttons — **Abbott Laboratories** and **Abbott's Compounding Pharmacy**. Click the second.
+**Live, ~30s.** Type `how many recalls has Endo had since 2024`. The run stops and renders
+two buttons — **Endo Pharmaceuticals, Inc.** and **ENDO USA, Inc.** Click the second.
 
-> Five recalls and forty-three. Guessing is not slightly wrong, it is confidently wrong, and
-> nothing downstream catches it — the query is well-formed either way. So the linker stops and
-> asks. That is the human-in-the-loop checkpoint, and it sits here because this is the one
-> failure the system cannot detect alone. The click re-enters through the gate, so "never mind,
-> show me shortages" is handled rather than taken as a choice of firm.
+> Those are two entities of the same group, and the answer is one recall or eleven depending
+> on which you meant. Guessing is not slightly wrong, it is confidently wrong, and nothing
+> downstream catches it — the query is well-formed either way. So the linker stops and asks.
+> That is the human-in-the-loop checkpoint, and it sits here because this is the one failure
+> the system cannot detect alone. The click re-enters through the gate, so "never mind, show
+> me shortages" is handled rather than taken as a choice of firm.
 
 ## 3:00–4:30 · Results, and what didn't work
 
@@ -123,8 +124,15 @@ the agent that stopped.
 - **The two live moments are evidence, not a demo.** If either starts running long, cut it and
   say the line instead. The rubric asks whether the video communicates insights, not whether
   it shows the tool working.
-- **Abbott is deterministic** — the linker asks with no model involved, so that beat cannot
-  fail on you. Verify the two recall counts on the day; the whole point is that they differ.
+- **The Endo beat is deterministic end to end** — the linker asks with no model involved, and
+  a reply naming one option resolves without one either. Verify the two counts on the day; the
+  whole point is that they differ.
+- **The question needs its date range.** "How many recalls has Endo had" with no window is not
+  a question an analyst asks. Abbott, the earlier candidate, has recalls only in 2012 and 2016,
+  so any realistic window returns zero from both options — which is why the subject changed.
+- **Restart `ui.py` after any code change.** Python loads modules at import, so a server left
+  running from yesterday is still executing yesterday's `cli.py`. This cost a debugging session
+  already.
 - **The abstention beat is NOT deterministic.** It is the SQL agent choosing `answerable:
   false` after reading the catalogue, so it is a model decision. Rehearse it, and have a spare
   ready (`which firms have the highest recall rate per employee` — no employee data either).
