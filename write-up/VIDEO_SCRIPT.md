@@ -106,9 +106,9 @@ below it. Then the browser for the live beat, then back to the PDF for decision 
 **Live, ~30s.** Type `how many recalls has Endo had since 2024`. The run stops and renders
 two buttons — **Endo Pharmaceuticals, Inc.** and **ENDO USA, Inc.** Click the second.
 
-> Two companies, same group, and it can't tell which one I meant. If it just picked one, you'd
-> still get a perfectly good query and a plausible number, and nothing downstream would catch
-> that it was the wrong company.
+> Two companies, same group, and the question doesn't say which one. If the system just picked
+> one, the analyst would still get a perfectly good query and a plausible number, and nothing
+> downstream would catch that it was the wrong company.
 >
 > So the linker stops and asks. That's the human-in-the-loop checkpoint, and it sits here
 > because this is the one failure the system can't spot by itself. The click goes back through
