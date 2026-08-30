@@ -52,8 +52,9 @@ hold it. Do not walk through the diagram.
 > What I've built for them is a chatbot. That's it on screen. They type a question about a
 > supplier in plain English, and it finds the answer across all three.
 >
-> And they want two things. Which of their suppliers are failing, and how badly. Then, for the
-> one that worries them, what has that company said about it itself.
+> They'll ask all sorts of things. The hard ones are where you need both sides at once. Say,
+> which of my suppliers are failing and how badly. And then, for the one that worries me, what
+> has that company said about it itself.
 >
 > Those two live in completely different data. The first is structured — seventeen thousand
 > recalls, sixteen hundred shortages, fourteen hundred firms, in a database. The second isn't.
