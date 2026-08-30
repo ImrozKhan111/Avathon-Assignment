@@ -44,17 +44,20 @@ hold it. Do not walk through the diagram.
 > Hi guys, my name is Imroz. This is my assignment video for Track A, agentic AI, and I've
 > picked the supply chain scenario.
 >
-> So who's this for. A supply risk analyst at a hospital group or a drug distributor, deciding
-> whether to keep buying from a supplier. Right now that's three websites. FDA's shortage list,
-> FDA's recall database, and the company's own annual report. Nothing joins them.
+> What I've built is this. You ask it a question about a drug supplier in plain English, and it
+> goes and finds the answer across FDA records and company filings. That's it on screen.
+>
+> So who's it for. A supply risk analyst at a hospital group or a drug distributor, deciding
+> whether to keep buying from a supplier. Right now that means three websites. FDA's shortage
+> list, FDA's recall database, and the company's own annual report. Nothing joins them.
 >
 > They want two things. Which of my suppliers are failing and how badly. And then, for the one
 > that worries them, what has the company said about it itself.
 >
-> Those live in completely different data. The first is structured. Seventeen thousand recalls,
-> sixteen hundred shortages, fourteen hundred firms, in a database. The second isn't. That's the
-> company writing about itself. The only thing tying them together is a company name, spelled
-> differently in each.
+> Those two live in completely different data. The first is structured — seventeen thousand
+> recalls, sixteen hundred shortages, fourteen hundred firms, in a database. The second isn't.
+> That's the company writing about itself. And the only thing tying them together is a company
+> name, spelled differently in each.
 >
 > So why agents. There were two obvious alternatives and I want to say why I didn't take
 > either.
