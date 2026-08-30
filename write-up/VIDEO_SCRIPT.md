@@ -122,9 +122,8 @@ the page. Then the browser once more for the refusal.
 > per agent, so the linker and the planner and the SQL agent each get scored on their own. And
 > end-to-end evals over whole questions. The numbers are in the write-up.
 >
-> Two caveats. The suites that make live model calls only run when I run them, and that's
-> exactly where a regression would hide. And they're small, so they tell you the direction, not
-> the size.
+> There's no CI, so none of this runs on its own. And the sets are small, so they tell you the
+> direction, not the size.
 >
 > Two things the evals caught that reading the code didn't.
 >
