@@ -80,7 +80,8 @@ hold it. Do not walk through the diagram.
 **Screen:** `docs/MESSAGE_SCHEMA.pdf` — page 1, the gate table and the QueryDAG payload
 below it. Then the browser for the live beat, then back to the PDF for decision three.
 
-> Three decisions I'd defend.
+> Three design decisions I'd defend. How the agents are orchestrated, where I drew the lines
+> between them, and what the system does when it isn't sure.
 >
 > **One. LangGraph, but I kept the validation out of it.** Most of the pipeline is fixed. Gate,
 > linker, planner, synthesizer. What the model writes is the middle: how many SQL nodes and doc
