@@ -51,8 +51,8 @@ hold it. Do not walk through the diagram.
 > What I've built for them is a chatbot. That's it on screen. They type a question about a
 > supplier in plain English, and it finds the answer across all three.
 >
-> They want two things. Which of my suppliers are failing and how badly. And then, for the one
-> that worries them, what has the company said about it itself.
+> And they want two things. Which of their suppliers are failing, and how badly. Then, for the
+> one that worries them, what has that company said about it itself.
 >
 > Those two live in completely different data. The first is structured — seventeen thousand
 > recalls, sixteen hundred shortages, fourteen hundred firms, in a database. The second isn't.
@@ -75,7 +75,7 @@ hold it. Do not walk through the diagram.
 **Screen:** `docs/MESSAGE_SCHEMA.pdf` — page 1, the gate table and the QueryDAG payload
 below it. Then the browser for the live beat, then back to the PDF for decision three.
 
-> Four decisions I'd defend.
+> Three decisions I'd defend.
 >
 > **One. LangGraph, but I kept the validation out of it.** Most of the pipeline is fixed. Gate,
 > linker, planner, synthesizer. What the model writes is the middle: how many SQL nodes and doc
@@ -100,8 +100,8 @@ below it. Then the browser for the live beat, then back to the PDF for decision 
 > agent doesn't know which companies to search for until the SQL side comes back and tells it.
 > One prompt searches everything, and gives you a confident answer about the wrong companies.
 >
-> **Three, and I'd defend this hardest.** The failure that worries me was never a broken query.
-> It's a good query that quietly counts the wrong rows.
+> **Three, and I'd defend this hardest. Ambiguity has to be an answer.** The failure that
+> worries me was never a broken query. It's a good query that quietly counts the wrong rows.
 
 **Live, ~30s.** Type `how many recalls has Endo had since 2024`. The run stops and renders
 two buttons — **Endo Pharmaceuticals, Inc.** and **ENDO USA, Inc.** Click the second.
@@ -122,7 +122,8 @@ the page. Then the browser once more for the refusal.
 > Nine eval suites. Linker 29 out of 29, document retrieval 18 out of 18, catalogue retrieval
 > 74 out of 74, and 7 out of 7 on questions that describe a column without naming it. 459 unit
 > tests. The ones that make live model calls only run when I run them, and that's exactly where
-> a regression would hide.
+> a regression would hide. And these are small evals — they tell you the direction, not the
+> size.
 >
 > Two things the evals caught that reading the code didn't.
 >
@@ -139,15 +140,13 @@ the agent that stopped.
 > plan, and the first field on that plan is called answerable. Without it, the only way to say
 > "I can't do this" is to hand back the nearest query that happens to run. That's where
 > confident wrong numbers come from.
->
-> And a caveat on all of it. These are small evals. They tell you the direction, not the size.
 
 ## 4:30–5:00 · What I'd do with more time
 
 **Screen:** `write-up/WRITE_UP.pdf` page 2, section 4 — the limitations, already open from
 the previous section. Scroll down rather than switching windows.
 
-> Here's the honest version. Six companies file these disclosures, against 1,440 firms in the
+> Here's the honest limitation. Six companies file these disclosures, against 1,440 firms in the
 > tables. So the cross-source half rests on very few companies. There's a command that prints
 > that as queries — run it before you believe any framing of mine, including this one.
 >
