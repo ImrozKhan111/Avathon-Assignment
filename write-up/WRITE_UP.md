@@ -45,10 +45,10 @@ Fixed-size splitting cuts mid-clause, and a passage spanning two obligations ans
 **Retrieval: BM25 and sentence embeddings, no vector database.** Sparse is SQLite FTS5, dense
 is `all-MiniLM-L6-v2`, fused by reciprocal rank fusion — rank order only, so BM25 magnitudes
 never have to be normalised against cosine similarity. At 924 chunks an ANN index would be
-premature. The dense half earns its place on paraphrase: asked six questions worded
-deliberately without the vocabulary of the passage that answers them, BM25 alone ranked the
-right passage in its top five once, and the fusion three times. Chunk vectors are computed at
-build time and committed, so only the question needs the model at all.
+premature. Both halves are needed because people paraphrase: lexical search cannot reach a
+passage that shares no words with the question, and the dense half is measured on exactly
+that. Chunk vectors are computed at build time and committed, so only the question needs the
+model.
 
 **Orchestration on LangGraph.** `Send` with a dispatcher loop runs a dependency chain of any depth and SQLite checkpointer resumes a paused clarification across a process restart. CrewAI and AutoGen were
 rejected: both model agents as conversational peers, and free-form inter-agent chat is the failure mode this design makes structurally impossible.
@@ -56,7 +56,9 @@ rejected: both model agents as conversational peers, and free-form inter-agent c
 ## 3. Results & error analysis
 
 Nine evaluation suites. Deterministic: linker **29/29**, retrieval **18/18**, catalogue
-**74/74** plus 7/7 on questions never naming the column they need. Against Haiku 4.5: planner
+**74/74** plus 7/7 on questions never naming the column they need. On questions worded without
+the vocabulary of the passage answering them, fusion retrieves **3 of 6** against BM25's 1.
+Against Haiku 4.5: planner
 **60/60**, SQL agent **55/55**, gate **34/39**. 432 unit tests, ~3s, offline.
 
 **Failures found**
