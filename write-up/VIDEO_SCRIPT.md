@@ -75,8 +75,8 @@ payload. Then `triage/serve/semantic.py` at the fan-out check — *point*, don't
 executor.
 
 > Nine evaluation suites; the deterministic ones run on every commit. Linker 29 of 29,
-> document retrieval 18 of 18, catalogue retrieval 74 of 74, and 7 of 7 on paraphrases that
-> never name the column they need. 432 unit tests. The suites that make live model calls run
+> document retrieval 18 of 18, catalogue retrieval 74 of 74, and 7 of 7 on questions that
+> describe a column rather than name it. 432 unit tests. The suites that make live model calls run
 > only when I run them — which is exactly where a model regression would hide, and the
 > write-up says so.
 >

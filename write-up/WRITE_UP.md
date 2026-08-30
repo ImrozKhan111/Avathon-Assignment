@@ -56,10 +56,11 @@ rejected: both model agents as conversational peers, and free-form inter-agent c
 ## 3. Results & error analysis
 
 Nine evaluation suites. Deterministic: linker **29/29**, retrieval **18/18**, catalogue
-**74/74** plus 7/7 on questions never naming the column they need. On questions worded without
-the vocabulary of the passage answering them, fusion retrieves **3 of 6** against BM25's 1.
-Against Haiku 4.5: planner
-**60/60**, SQL agent **55/55**, gate **34/39**. 432 unit tests, ~3s, offline.
+**74/74**, plus 7/7 on questions that describe a column rather than name it ("recalls the
+company chose to make itself" reaching `voluntary_mandated`). On questions worded without the
+vocabulary of the passage answering them, fusion retrieves **3 of 6** against BM25's 1.
+Against Haiku 4.5: planner **60/60**, SQL agent **55/55**, gate **34/39**. 432 unit tests,
+~3s, offline.
 
 **Failures found**
 

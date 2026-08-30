@@ -59,12 +59,15 @@ def main() -> int:
         report.add(score_case(idx, question, gold, grain, why))
     rc = run_report(report, sys.argv)
 
-    # Reach: can the slice find a column the question never names? This is the number the
+    # Reach: can the slice find a column the question only DESCRIBES? This is the number the
     # build-time profile exists to move, so it is reported next to recall rather than buried.
+    # "Describes" rather than "never names": six of the seven share no token with the column
+    # they need, but "which recalls are still open" does share one with `recall_status`, and
+    # a claim that has to be qualified is better written qualified.
     reached = sum(1 for q, want in PARAPHRASE_CASES
                   if want in (sl := idx.select(q)).dimensions or want in sl.filters)
     print(f"paraphrase    {reached}/{len(PARAPHRASE_CASES)} columns reached by questions that "
-          f"never name them")
+          f"describe them rather than name them")
 
     full = len(render(idx.full_slice()))
     avg = sum(len(render(idx.select(q))) for q, *_ in CATALOG_INDEX_CASES) / len(CATALOG_INDEX_CASES)
