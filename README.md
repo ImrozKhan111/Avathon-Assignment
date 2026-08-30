@@ -16,7 +16,7 @@
 | **Traces** | [`results/`](results/) — full agent interaction traces: a dependent two-node question, the human-in-the-loop clarification, and two failure paths |
 | **Message schema** | [`docs/MESSAGE_SCHEMA.md`](docs/MESSAGE_SCHEMA.md) — every inter-agent message, typed, with example payloads |
 | **Module map** | [`docs/MODULE_MAP.md`](docs/MODULE_MAP.md) — generated from the import graph: what runs per question vs. offline |
-| **Video** | *(link to be added)* |
+| **Video** | [5-minute walkthrough](https://drive.google.com/file/d/1x8T44fk_CF8x7jQhbNwWFD0l49xlAMCz/view?usp=sharing) — problem, the decisions and what was ruled out, results and limits, with the system running |
 | **Data audit** | `python -m data.audit` — what the data does and does not support, as queries rather than claims |
 
 A question-answering system over **real** pharmaceutical supply-chain data — FDA drug
