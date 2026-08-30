@@ -31,10 +31,11 @@ and hold it. Do not walk through the diagram.
 > ask two things: which suppliers are failing and how badly — and then, about the one that
 > worries them, has the company said anything about it itself.
 >
-> The first half is FDA records: 17,897 recalls, 1,624 shortages, 1,440 firms. The second is
-> the company's own words — 10-K risk factors, where Pfizer lists "recalls, supply disruptions
-> or shortages" among its own manufacturing risks. The join between them is a company name
-> spelled five different ways.
+> The two questions live in different kinds of data. The first is **structured** — FDA records
+> in a database: 17,897 recalls, 1,624 shortages, 1,440 firms, countable and groupable. The
+> second is **unstructured** — the company's own prose, 10-K risk factors, where Pfizer lists
+> "recalls, supply disruptions or shortages" among its manufacturing risks. Neither half
+> answers the other's question, and the only join is a company name spelled five ways.
 >
 > Not a prediction problem — the answer is already in the data, so classical ML is the wrong
 > shape. Not one prompt either: you don't know whose disclosures to search until the query has
@@ -52,8 +53,8 @@ and hold it. Do not walk through the diagram.
 > `interrupt()` suspends a run rather than unwinding it. Validation I kept: a model-authored
 > subgraph is untrusted input, so a typed schema rejects cycles, dangling edges and unknown
 > executors before anything runs. CrewAI and AutoGen I ruled out differently — both model
-> agents as conversational peers, and free-form agent chat is the failure mode I wanted to
-> make structurally impossible.
+> agents as conversational peers, and free-form agent chat is the failure mode I wanted to make
+> impossible by construction.
 >
 > **Two — progressive disclosure, which is what sets the agent boundaries.** A model's
 > judgement degrades long before its context window fills; the failure mode is quality, not
@@ -82,7 +83,7 @@ buttons — **Abbott Laboratories** and **Abbott's Compounding Pharmacy**. Click
 
 > Linker 29 of 29, document retrieval 18 of 18, catalogue retrieval 74 of 74, and 7 of 7 on
 > questions that describe a column rather than name it. 433 unit tests. The suites making live
-> model calls run only when I run them, which is where a regression would hide.
+> model calls run only when I run them — which is where a regression would hide.
 >
 > **Fan-out.** Counting firms grouped by a shortages column returned 1,624 — there are 1,440.
 > Hospira was counted once per shortage. Right order of magnitude, no error raised, invisible
