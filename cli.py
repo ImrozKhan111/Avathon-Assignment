@@ -20,7 +20,7 @@ Five nodes, and the boundary between each pair is the design:
     linker     surface mentions -> firm ids, ONCE; stops and asks when it cannot be sure
     planner    that question -> a typed dependency DAG of {sql | docs} nodes
     executors  independent nodes run concurrently; a dependent one is scoped by its
-               upstream's rows, which is why "their contracts" searches the right firms
+               upstream's rows, which is why "their filings" searches the right firms
     synthesis  prose from the model, every figure substituted from executor state
 
 The structured path is question → QueryPlan → semantic checks → compiled SQL → rows: the
@@ -97,9 +97,9 @@ def replan_feedback(dag, results: dict, etrace: dict) -> str | None:
 
     That last one is the reason this exists. An empty result is not an error — the SQL was
     valid and the rows were genuinely zero — so nothing anywhere treated it as a problem, and
-    "which firms have the most shortages and what do their contracts say" would return the
-    firms with an empty document section and a fluent paragraph explaining that no contracts
-    were found. Often the documents did hold the answer and the plan had simply asked the
+    "which firms have the most shortages and what do their filings say" would return the
+    firms with an empty document section and a fluent paragraph explaining that nothing was
+    found. Often the documents did hold the answer and the plan had simply asked the
     wrong executor.
 
     Silent about a node that returned rows OR citations: that node did its job, and re-running

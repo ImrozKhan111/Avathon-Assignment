@@ -74,9 +74,9 @@ button.send:disabled{opacity:.5;cursor:default}
 <header><h1>Supply Q&amp;A</h1><span id="sid"></span>
   <button id="reset">new conversation</button></header>
 <main>
-  <p class="hint">FDA drug shortages and recalls, plus SEC supply agreements and risk
-    disclosures. Follow-ups work &mdash; ask about a firm, then say &ldquo;and what about
-    its recalls&rdquo;.</p>
+  <p class="hint">FDA drug shortages and recalls, plus the risk factors companies file with
+    the SEC. Follow-ups work &mdash; ask about a firm, then say &ldquo;and what about its
+    recalls&rdquo;.</p>
   <div id="log"></div>
   <form id="f"><input id="q" autocomplete="off" autofocus
       placeholder="how many shortages does Hospira have"><button class="send">Ask</button></form>
