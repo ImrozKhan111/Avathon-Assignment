@@ -18,6 +18,7 @@ data/sources/fda_recalls.json
 data/sources/fda_firms.json
 
 *.tmp
+.DS_Store
 
 # NOT ignored, deliberately: data/raw_html/*.html.gz — the markup EDGAR served, and the only
 # source the build reads. 21 MB compressed to 1.9 MB.
@@ -26,15 +27,15 @@ data/sources/fda_firms.json
 # produces from the markup rather than reads.
 data/corpus/
 
-# NOT ignored, deliberately: data/extractions.json — the entity-extraction cache, keyed by
-# chunk content hash. ~900 KB, and regenerating it is 1,240 model calls (~5 minutes, a few
-# dollars). Committing it is the same trade as the corpus snapshot below: a clean clone
-# reproduces the mention links without paying for them again.
+# NOT ignored, deliberately: data/extractions.json — the entity-extraction cache, keyed by a
+# hash of (prompt version, model, chunk text). Committing it is the same trade as the data
+# snapshot: a clean clone reproduces the mention links without paying for them again. It
+# still holds entries for chunks that no longer exist, which cost nothing but disk.
 
-# NOT ignored, deliberately: data/sources/*.json.gz and data/corpus/**/*.txt.
-# Those are the committed real-data snapshot. They are what makes the build reproducible
-# from a clean clone without hitting the FDA and SEC APIs (which rate-limit, change
-# continuously, and in FDA's case will block a repeat crawler outright).
+# NOT ignored, deliberately: data/sources/*.json.gz — the committed real-data snapshot, and
+# what makes the build reproducible from a clean clone without hitting the FDA and SEC APIs
+# (which rate-limit, change continuously, and in FDA's case will block a repeat crawler
+# outright).
 
 # The assignment brief itself. Marked "Internal Use Only - Not for Distribution" on its own
 # cover page, so it must not be committed to a repository that gets shared with reviewers.
