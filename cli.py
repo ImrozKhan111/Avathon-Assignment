@@ -204,7 +204,7 @@ def _apply_clarification_answer(session, gated):
                                     options[i]["firm_id"], options[i]["name"])
 
 
-def answer(question: str, k: int = 5, session: Session | None = None) -> dict:
+def answer(question: str, k: int = 8, session: Session | None = None) -> dict:
     """gate -> link -> plan -> DAG -> {sql | docs} -> synthesis.
 
     `session` carries the conversation. Without one every question is a first turn, which is

@@ -6,18 +6,27 @@ this question", so a chunk can reach the top because both retrievers liked it fo
 unrelated to what was asked. A cross-encoder reads question and passage TOGETHER and returns
 one score for the pair. Recall is fusion's job; precision is meant to be this.
 
-WHAT IT ACTUALLY DID HERE. On the six paraphrase questions, reranking the top 30 down to k:
+WHAT IT DOES HERE, AND WHY k IS 8. Hit rate over the six paraphrase questions, each
+retriever contributing 40 candidates to the fusion, cut to k:
 
-    recall@5     fusion 2/6    fusion+rerank 2/6
-    recall@10    fusion 2/6    fusion+rerank 3/6
+    k             5     6     8    10
+    bm25 alone   3/6   3/6   3/6   3/6
+    fusion       2/6   2/6   2/6   2/6
+    +rerank      2/6   2/6   4/6   4/6
 
-Nothing at k=5, which is the k the document agent uses. So it is wired but DEFAULT OFF —
-`DocsAgent(..., rerank=True)` turns it on, and `eval/run_paraphrase.py` reports the row so
-the claim stays checkable rather than becoming folklore.
+Read the middle row first: fusion on its own is WORSE than BM25 alone, at every k. Read the
+third and the pair makes sense. Fusion is a recall move — it widens the candidate net, and
+pays for it in precision by promoting things BM25 would not have. The cross-encoder is the
+precision move that was missing, and only with both does the system beat plain BM25.
 
-Two of the six have the answering passage outside the top 30 altogether, so no reranker could
-have reached them: that is a recall failure upstream, and a precision stage cannot fix recall.
-That caps the achievable gain at 4/6 and is most of why this looks flat.
+Neither half is worth having alone here, which is why they are configured together. At k=5
+or 6 the pairing collapses back to 2/6: the answering passage lands at rank 6 to 8 after
+reranking, and a shorter cut never sees it. Lowering k without re-running the eval buys the
+cost and none of the benefit.
+
+Read the evidence for what it is: six questions, differences of one or two cases. That is
+direction, not proof. It costs ~450ms per document node against a question that spends
+10-30s in model calls.
 
 WHY THERE IS NO SCORE FLOOR. The plan was to treat "best candidate below a threshold" as
 "found nothing relevant", routing into the same caveat as an empty result. The scores do not

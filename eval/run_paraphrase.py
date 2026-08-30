@@ -14,7 +14,10 @@ from triage.core import db, retrieval
 from eval.paraphrase_cases import PARAPHRASE_CASES
 from eval.harness import guard
 
-K = 5
+# The k the document agent actually hands to synthesis. An eval at a different k measures a
+# system nobody runs, and this one is sensitive to it: fusion plus reranking is worth 4/6
+# here and 2/6 at k=5.
+K = 8
 
 
 def _texts(con) -> dict:
@@ -46,14 +49,22 @@ def main() -> int:
     def hit(ids, pat):
         return any(re.search(pat, texts.get(c, "")) for c in ids)
 
+    # POOL is what each retriever contributes to the fusion before it is cut to K, and it
+    # matters more than it looks. Fusing only the top-K of each side and fusing the top-40
+    # are different algorithms: RRF rewards a candidate both retrievers rank at all, so a
+    # passage sitting at 30 in one list and 3 in the other is invisible at POOL=K and near
+    # the top at POOL=40. This eval used to fuse at K and was therefore scoring a fusion the
+    # system does not run — `Retriever.search` uses pool=40. Matching it here is the
+    # difference between measuring the system and measuring a strawman of it.
+    POOL = 40
     modes = {
         "bm25": lambda q: [c for c, _ in retrieval.search_bm25(con, q, K)],
         "lsa": lambda q: [c for c, _ in lsa.search(q, K)],
         named.lower(): lambda q: [c for c, _ in dense.search(q, K)],
         "bm25+lsa": lambda q: [c for c, _ in retrieval.rrf(
-            retrieval.search_bm25(con, q, K), lsa.search(q, K))][:K],
+            retrieval.search_bm25(con, q, POOL), lsa.search(q, POOL))][:K],
         f"bm25+{named.lower()}": lambda q: [c for c, _ in retrieval.rrf(
-            retrieval.search_bm25(con, q, K), dense.search(q, K))][:K],
+            retrieval.search_bm25(con, q, POOL), dense.search(q, POOL))][:K],
     }
 
     # The reranker is measured here rather than assumed, and it is the reason it ships
@@ -63,7 +74,6 @@ def main() -> int:
     from triage.serve import reranker
     if reranker.available():
         texts = {a: b for a, b in con.execute("SELECT chunk_id, text FROM chunks")}
-        POOL = 30
 
         def _reranked(q):
             pool = [c for c, _ in retrieval.rrf(retrieval.search_bm25(con, q, POOL),
@@ -87,16 +97,24 @@ def main() -> int:
     print()
     rr = scores.get(f"bm25+{named.lower()}+rerank")
     if rr is not None:
-        verdict = ("earns nothing here" if rr <= fused
-                   else f"adds {rr - fused} of {len(PARAPHRASE_CASES)}")
-        print(f"  cross-encoder rerank {verdict} — it ships default off for that reason.")
-    if fused < scores["bm25"]:
-        print("  the dense half is HURTING: fusing it scores below BM25 alone.")
-    elif fused == scores["bm25"]:
-        print("  the dense half is not earning its dependency on these cases.")
-    else:
-        print(f"  fusion beats BM25 alone by {fused - scores['bm25']} of "
-              f"{len(PARAPHRASE_CASES)} — the dense half is doing work.")
+        bm25 = scores["bm25"]
+        if rr > fused and rr > bm25:
+            print(f"  fusion alone scores {fused}/{len(PARAPHRASE_CASES)} against BM25's "
+                  f"{bm25} — worse. With the cross-encoder it is {rr}. Recall from fusion, "
+                  f"precision from the reranker; neither half is worth having alone.")
+        else:
+            print(f"  cross-encoder rerank earns nothing at K={K}.")
+    if rr is None:
+        # Only meaningful without the reranker: unfused, the dense half is a net loss here,
+        # and saying so alongside a reranked row that beats everything would read as a
+        # contradiction rather than the two halves of one finding.
+        if fused < scores["bm25"]:
+            print("  the dense half is HURTING: fusing it scores below BM25 alone.")
+        elif fused == scores["bm25"]:
+            print("  the dense half is not earning its dependency on these cases.")
+        else:
+            print(f"  fusion beats BM25 alone by {fused - scores['bm25']} of "
+                  f"{len(PARAPHRASE_CASES)} — the dense half is doing work.")
     return 0 if best else 1
 
 

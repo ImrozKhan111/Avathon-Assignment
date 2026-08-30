@@ -36,13 +36,14 @@ class DocsAgent:
     thread-safe, so the executor holds a lock around `search`; building one per thread would
     rebuild the LSA index each time."""
 
-    def __init__(self, retriever, k: int = 5, con=None, rerank: bool = False):
+    def __init__(self, retriever, k: int = 8, con=None, rerank: bool = True):
         self.retriever = retriever
         self.k = k
-        # A cross-encoder over the shortlist, off by default. It earned nothing at k=5 on the
-        # paraphrase eval (2/6 either way) and the seam is kept so the claim can be re-checked
-        # on a larger corpus rather than remembered. `triage/serve/reranker.py` has the
-        # numbers and the reason there is no score floor.
+        # A cross-encoder over a 6k shortlist. ON, and k is 8, and those two numbers were
+        # chosen together: 4/6 on the paraphrase eval against 3/6 for BM25 alone and 2/6 for
+        # fusion alone. Neither half beats BM25 by itself — fusion widens the candidate net
+        # and reranking picks from it. At k=5 or 6 the pairing collapses back to 2/6, so
+        # lowering k without re-measuring buys the cost and none of the benefit.
         self.rerank = rerank
         # When a connection is given, scoping uses EXTRACTED MENTIONS rather than the
         # document's filer. That is the difference between reaching Baxter's 91 passages and

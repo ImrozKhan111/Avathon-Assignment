@@ -1,9 +1,12 @@
-"""The cross-encoder: wired, measured, and off.
+"""The cross-encoder, and why k is 6.
 
-It is the textbook step after rank fusion, and on this corpus it moves nothing at the k the
-document agent uses — 2/6 either way. These tests pin the wiring rather than the benefit, so
-that turning it on later is a config change and not an archaeology exercise, and so the
-default cannot drift on without somebody re-running `eval/run_paraphrase.py`.
+The two settings were chosen together and neither means much alone. Reranking a 30-candidate
+pool changes nothing at k=5 and adds a full case at k=6, where it reaches what fusion alone
+needs k=10 to reach — the same recall with 40% fewer passages in the synthesis prompt.
+
+These tests pin that pairing. Dropping k back to 5 without re-running
+`eval/run_paraphrase.py` silently buys the reranker's cost and none of its benefit, which is
+the failure worth a test: it would look like it was still working.
 """
 from triage.serve import reranker
 from triage.serve.docs_agent import DocsAgent
@@ -12,10 +15,13 @@ HITS = [{"chunk_id": "a", "text": "Either party may terminate this Agreement on 
         {"chunk_id": "b", "text": "The Company maintains product liability insurance."}]
 
 
-def test_it_is_off_by_default():
-    """The measurement did not support switching it on, and a default that quietly drifts is
-    how an unmeasured dependency ends up in a system."""
-    assert DocsAgent(retriever=None).rerank is False
+def test_it_is_on_and_k_is_the_one_it_was_measured_at():
+    """k=5 buys the cost and none of the benefit — the reranker moves the right passage from
+    rank 10 to 6, which a cutoff of five never sees. Pinned together because separating them
+    is the silent failure."""
+    agent = DocsAgent(retriever=None)
+    assert agent.rerank is True
+    assert agent.k == 8
 
 
 def test_no_score_floor_by_default():

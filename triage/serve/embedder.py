@@ -12,11 +12,14 @@ it is given, and a corpus that size cannot teach it that "can the buyer end the 
 about a TERMINATION clause. A model pretrained on far more text already knows.
 
 WHAT THE CURRENT CORPUS SAYS. The agreements were removed — they predated the FDA feeds by
-years — leaving 207 risk-factor passages, and on that corpus the argument no longer measures.
-BM25 and MiniLM tie at 3/6 in the top five and fusion scores 2; at k=10 MiniLM edges ahead 4
-to 3. One genre and two hundred passages is too small to separate two retrievers, which is
-the honest reading rather than evidence either way. Both halves are kept because the cost is
-one matmul, and `eval/run_paraphrase.py` is what would say when that stops being true.
+years — leaving 207 risk-factor passages, and on that corpus fusing this with BM25 is WORSE
+than BM25 alone: 2/6 against 3/6 at k=8. That is not an argument for dropping it. RRF is a
+recall move; it widens the candidate set and pays for it in precision by promoting passages
+neither retriever ranked highly. Adding the cross-encoder in `reranker.py` over the fused
+pool takes the same six questions to 4/6, beating BM25 and either retriever alone.
+
+So the dense half is worth having only as the middle of three stages, and the eval reports
+all of them so that stays visible rather than becoming folklore.
 
 WHAT IT COSTS, AND WHERE. `sentence-transformers` pulls torch — 28 packages. So the chunk
 vectors are computed at BUILD time and committed (float16; cosine drift 2.4e-07, which is

@@ -57,10 +57,10 @@ on block boundaries and offsets, not on hierarchy.
 **Retrieval: BM25 and sentence embeddings, no vector database.** Sparse is SQLite FTS5, dense
 is `all-MiniLM-L6-v2`, fused by reciprocal rank fusion — rank order only, so BM25 magnitudes
 never have to be normalised against cosine similarity. At 207 chunks an ANN index would be
-premature. The dense half is there because people paraphrase and lexical search cannot reach
-a passage sharing no words with the question — on this corpus that is an argument rather than
-a result, and section 3 says so. Chunk vectors are computed at build time and committed, so
-only the question needs the model.
+premature. The dense half is there because people paraphrase, and a cross-encoder then
+rescores the fused pool because rank fusion never asks whether a passage answers anything.
+Section 3 has what each stage is worth. Chunk vectors are built offline, so only the question
+needs a model.
 
 **Orchestration on LangGraph.** `Send` with a dispatcher loop runs a dependency chain of any depth and SQLite checkpointer resumes a paused clarification across a process restart. CrewAI and AutoGen were
 rejected: both model agents as conversational peers, and free-form inter-agent chat is the failure mode this design makes structurally impossible.
@@ -72,12 +72,12 @@ Nine evaluation suites. Deterministic: linker **29/29**, retrieval **18/18**, ca
 company chose to make itself" reaching `voluntary_mandated`). Against Haiku 4.5: planner
 **60/60**, SQL agent **55/55**, gate **34/39**. 433 unit tests, ~3s, offline.
 
-**The dense half is not earning its keep here.** On six questions worded without the
-vocabulary of the passage that answers them, BM25 and the embedder tie at 3 of 6 in the top
-five, and fusing them scores 2 — RRF spends a slot on a candidate neither ranked highly. One
-genre and 207 passages is too small to separate two retrievers, which is the honest reading;
-both are kept because the cost is a matmul, and this eval is what would say when that stops
-being true.
+**Fusion needed a third stage to be worth having.** On six questions worded without the
+vocabulary of the passage answering them: BM25 alone 3 of 6, fused with the embedder **2** —
+worse, because RRF promotes candidates neither ranked highly. A cross-encoder over the fused
+pool takes it to **4**. Fusion buys recall and pays in precision; the reranker is the
+precision it was missing, and only the pair beats plain BM25 — at k=5 it collapses back to 2,
+so `k=8` and the reranker were chosen together. Six questions is direction, not proof.
 
 **Failures found**
 
@@ -101,14 +101,13 @@ being true.
 - **No identity** No RBAC, ABAC or RLS or any other form of access control is established. App is designed to add these in the query plan and retrieval flows if required.
 - **Regression testing.** Evaluation runs do not persist as a result, nothing measures
   latency, and neither the cases nor the checks carry a version.
-- **Off-subject retrieval is declared, not prevented.** RRF ranks and a cross-encoder scores;
-  neither can abstain, so retrieval always returns its best k. The synthesizer sets
-  `passages_answer_question`, and a false answer appends a caveat deterministically — it is
-  the only stage holding question and passages together, and it costs no extra call. The
-  passages are still wrong; the answer now says so. A cross-encoder is wired and ships **off**
-  (nothing at k=5), and a relevance floor was measured and rejected — relevant passages and
-  unanswerable questions score in overlapping ranges. Entity linking stops at companies: ORG
-  41 of 124, DRUG 4 of 57 — filings write brands, the tables hold molecules.
+- **Off-subject retrieval is declared, not prevented.** Ranking cannot abstain, so retrieval
+  always returns its best k. The synthesizer sets `passages_answer_question` and a false
+  answer appends a caveat deterministically — it is the only stage holding question and
+  passages together, so it costs no extra call. The passages are still wrong; the answer says
+  so. A relevance floor on the cross-encoder was rejected: relevant passages and unanswerable
+  questions score in overlapping ranges. Entity linking stops at companies: ORG 41 of 124,
+  DRUG 4 of 57 — filings write brands, the tables hold molecules.
 - **Structured logs, no monitoring**, and an unversioned catalogue: latency, tokens and
   outcome are emitted per call but nothing aggregates them, and renaming a metric silently
   invalidates stored plans.
