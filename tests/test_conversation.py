@@ -27,6 +27,7 @@ class FakeGate:
     mentions: list = field(default_factory=list)
     answers_clarification: bool = False
     chosen_option: int = 0
+    normalized: str = ""            # the graph records it; the real GateResult carries it
 
     def as_trace(self):
         return {"question": self.question}

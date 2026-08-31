@@ -1,17 +1,16 @@
-"""Answering a clarification, on the NON-suspended path.
+"""The rules that decide whether a reply answers the clarification we asked.
 
-`tests/test_conversation.py` covers the graph that genuinely suspends and resumes. This
-covers the same rule applied inline, where the run was never paused — both share
-`conversation.reply_matches_option`, so they cannot disagree about whether a reply named the
-option it claims.
+`tests/test_conversation.py` drives the whole graph. This pins the two matching rules it
+uses, which are the parts that decide whether a person's reply is applied or re-asked.
 
 The old path sent the reply back through as a fresh question: "the first one" had to be
 reframed into a whole question, re-planned and re-run — four model calls to apply one word,
-and it only worked at all if the gate reconstructed the question correctly.
+and it only worked at all if the gate reconstructed the question correctly. The run is now
+suspended at the linker and resumed there.
 
-The gate still runs first, and that is deliberate rather than leftover: "never mind, show me
-shortages instead" has to keep working, and it only does while every reply passes the
-guardrail before anything is resumed.
+The gate still sees every reply first, and that is deliberate rather than leftover: "never
+mind, show me shortages instead" has to keep working, and it only does while every reply
+passes the guardrail before anything is resumed.
 """
 import pytest
 
@@ -91,7 +90,7 @@ def test_the_gate_carries_the_decision_to_the_caller():
 # The gate is stable on that input when re-run, which is the point: it was right almost every
 # time, and "almost" is invisible until it happens in front of someone. A choice rendered as
 # a button is not a question needing classification, so it no longer depends on a model call.
-from cli import _option_named_outright
+from triage.serve.conversation import option_named_outright as _option_named_outright
 
 
 def test_a_reply_that_is_exactly_one_option_needs_no_model():

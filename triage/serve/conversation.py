@@ -22,10 +22,11 @@ RUN paused; the session holds what was said, which is a different lifetime with 
 consumer — the gate renders it into its prompt, and it outlives any single run.
 """
 from __future__ import annotations
+import operator
 import os
 import re
 import sqlite3
-from typing import Any, TypedDict
+from typing import Annotated, Any, TypedDict
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
@@ -46,7 +47,36 @@ class QState(TypedDict, total=False):
     resolved: list           # [(firm_id, surface)]
     pending: dict            # the clarification we are waiting on
     answered_new_question: bool
-    trace: list
+    normalized: str          # the question after normalisation, for the session record
+    # Appended, not replaced. Without the reducer each node's return overwrites the last, so
+    # the gate's entry vanished the moment the linker returned one and the trace showed a
+    # pipeline that had never run its first step.
+    trace: Annotated[list, operator.add]
+    result: dict             # what `run_rest` produced, handed back to the caller
+
+
+def option_named_outright(reply: str, options: list[dict]) -> int | None:
+    """The index of the option this reply simply NAMES, or None if it does not name exactly
+    one. Deterministic, and consulted before the gate's judgement.
+
+    Clicking a button in the UI sends the option's name back as the next turn. That is not a
+    question needing classification, and routing it through a model meant the button worked
+    almost always — which is worse than never, because the failure is invisible until it
+    happens in front of someone. Observed live: "Abbott Laboratories" was read as a new
+    question, re-entered the linker as a fresh surface, and came back asking again with a
+    WIDER list, because "laboratories" then matched on its own.
+
+    The reply must be nothing BUT the name: every word it contains has to appear in that
+    option, so "Abbott Laboratories" chooses while "what about Abbott Laboratories' shortages"
+    stays a question for the gate. A reply matching several options chooses none — "Abbott" is
+    a subset of both Abbotts, which is the ambiguity we asked about.
+    """
+    words = set(re.findall(r"[a-z0-9]+", (reply or "").lower()))
+    if not words:
+        return None
+    hits = [i for i, o in enumerate(options)
+            if words <= set(re.findall(r"[a-z0-9]+", (o.get("name") or "").lower()))]
+    return hits[0] if len(hits) == 1 else None
 
 
 def reply_matches_option(reply: str, options: list[dict], i: int) -> bool:
@@ -73,7 +103,11 @@ def build_graph(gate_check, resolve, run_rest, checkpointer=None):
 
     def gate(state: QState) -> dict:
         g = gate_check(state["question"], state.get("history", []))
+        # Primitives only. Everything on this state is written to the checkpoint on every
+        # step, so it has to be small and serialisable — an object graph here would be
+        # pickled into SQLite and would break the moment its class changed.
         return {"reframed": g.question, "mentions": list(g.mentions),
+                "normalized": g.normalized,
                 "trace": [{"node": "gate", **g.as_trace()}]}
 
     def link(state: QState) -> dict:
@@ -90,7 +124,18 @@ def build_graph(gate_check, resolve, run_rest, checkpointer=None):
                            "options": options, "surface": unresolved[0].surface,
                            "status": unresolved[0].status})
 
-        # The reply is NOT trusted as an answer. Ask the gate what it is.
+        # A reply that simply names one option is applied without a model call — a choice we
+        # rendered as a button should not depend on a classifier. Anything else is the gate's
+        # to judge, and the reply is NOT trusted until it says so.
+        i = option_named_outright(reply, options)
+        if i is not None:
+            chosen = options[i]
+            picked = linker.Resolution.chosen(unresolved[0].surface,
+                                              chosen["firm_id"], chosen["name"])
+            return {"resolved": picked.resolved(), "answered_new_question": False,
+                    "trace": [{"node": "linker", "resumed": True, "named_outright": True,
+                               **picked.as_trace()}]}
+
         g = gate_check(reply, state.get("history", []))
         if not g.answers_clarification or not reply_matches_option(
                 reply, options, g.chosen_option - 1):
@@ -112,7 +157,7 @@ def build_graph(gate_check, resolve, run_rest, checkpointer=None):
         return END if state.get("answered_new_question") else "rest"
 
     def rest(state: QState) -> dict:
-        return run_rest(state)
+        return {"result": run_rest(state)}
 
     g = StateGraph(QState)
     g.add_node("gate", gate)
@@ -151,6 +196,19 @@ class Conversation:
     def reply(self, text: str, thread_id: str) -> dict:
         from langgraph.types import Command
         return self._invoke(Command(resume=text), thread_id)
+
+    def is_paused(self, thread_id: str) -> bool:
+        """Whether a run on this thread stopped mid-graph and is waiting on a reply.
+
+        Read from the checkpointer rather than tracked separately: `next` is non-empty only
+        while a node is still owed execution, which is exactly what `interrupt()` leaves
+        behind. A second source of truth here would be one that could disagree.
+        """
+        try:
+            st = self.app.get_state({"configurable": {"thread_id": thread_id}})
+        except Exception:
+            return False
+        return bool(getattr(st, "next", ()))
 
     def _invoke(self, payload: Any, thread_id: str) -> dict:
         out = self.app.invoke(payload, {"configurable": {"thread_id": thread_id},

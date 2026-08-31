@@ -186,10 +186,10 @@ the previous section. Scroll down rather than switching windows.
   with Cmd-Tab; nothing in this script needs a shell.
 - **Pre-warm everything.** Build done, DB present, `ui.py` already running, one throwaway
   question asked so nothing is cold, then `new conversation` for a clean history.
-- **If asked about the checkpointer, be precise.** `conversation.py` implements the
-  interrupt/resume graph and its tests exercise it, but `cli.py` and `ui.py` park a pending
-  clarification in `sessions.db` and re-enter on the next turn. The diagram draws it dashed for
-  that reason.
+- **The checkpointer is wired now.** A clarification suspends the graph inside the linker and
+  `SqliteSaver` writes it to `data/checkpoints.sqlite`, so the reply resumes that run — the
+  gate does not re-run. Verified across two separate processes: one asks, the other answers.
+  The session store still holds what was SAID, because that is a different lifetime.
 - **Re-record `results/traces/` before filming.** The committed traces ask about supply
   agreements, which are no longer in the corpus.
 - **"Personaless" is about authorisation, not about the user.** If challenged: the video names

@@ -196,11 +196,11 @@
   <text class="b" x="696" y="615">the system is still waiting on</text>
   <text class="tagp" x="696" y="627">survives a corpus rebuild</text>
 
-  <rect class="box st off" x="934" y="566" width="234" height="64"/>
-  <text class="t" x="946" y="585" fill="#6b7280">checkpoints.sqlite</text>
-  <text class="b" x="946" y="601">LangGraph's own pause point, for</text>
-  <text class="b" x="946" y="615">resuming mid-graph after a restart</text>
-  <text class="tagp" x="946" y="627" fill="#9aa3af">built and tested · not on the CLI path</text>
+  <rect class="box st" x="934" y="566" width="234" height="64"/>
+  <text class="t" x="946" y="585">checkpoints.sqlite</text>
+  <text class="b" x="946" y="601">where a run stopped to ask, so the</text>
+  <text class="b" x="946" y="615">reply resumes it, not restarts it</text>
+  <text class="tagp" x="946" y="627">survives a process restart</text>
 
   <text class="tiny" x="684" y="654">an edge carries data, not just order: the firms the sql node finds scope the docs node,</text>
   <text class="tiny" x="684" y="668">or it retrieves passages about the wrong companies and reads perfectly well</text>

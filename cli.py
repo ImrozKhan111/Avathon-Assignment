@@ -47,7 +47,7 @@ from triage.serve.planner import Planner
 from triage.serve.sql_agent import SQLAgent
 from triage.serve.synthesizer import Synthesizer
 from triage.core.errors import AgentError, ClarificationNeeded
-from triage.serve.conversation import reply_matches_option
+from triage.serve.conversation import Conversation, sqlite_checkpointer
 from triage.serve.session import Session
 
 _retriever = None
@@ -123,13 +123,15 @@ def replan_feedback(dag, results: dict, etrace: dict) -> str | None:
     return "\n".join(lines) if lines else None
 
 
-def _build_executor(k: int, resolution, qid: str = "-"):
+def _build_executor(k: int, resolved, qid: str = "-"):
     """A fresh executor per attempt. The retriever is shared and thread-safe; the database
     connections are not, so a replan must not reuse the ones a finished run closed.
 
     `qid` is threaded rather than read from ambient state: it has to reach a model client
-    built here and a graph node running on a thread this function never sees."""
-    resolved = resolution.resolved()
+    built here and a graph node running on a thread this function never sees.
+
+    `resolved` arrives as the plain [(firm_id, surface)] list rather than a Resolution,
+    because it comes off the graph state, which holds only what a checkpoint can carry."""
 
     def make():
         ex = Executor(SQLAgent(Claude(node="sql", trace_id=qid)),
@@ -145,63 +147,31 @@ def _build_executor(k: int, resolution, qid: str = "-"):
     return make
 
 
-def _option_named_outright(reply: str, options: list[dict]) -> int | None:
-    """The index of the option this reply simply NAMES, or None if it does not name exactly
-    one. Deterministic, and consulted before the gate's judgement.
+def _graph(k, session, qid, trace, con, doc_types, started):
+    """gate -> link as a checkpointed graph; everything after the linker as one node.
 
-    WHY THIS EXISTS. Clicking a button in the UI sends the option's name back as the next
-    turn. That is not a question needing classification, and routing it through a model
-    meant the button worked almost always — which is worse than never, because the failure
-    is invisible until it happens in front of someone. Observed live: "Abbott Laboratories"
-    was classified as a new question, re-entered the linker as a fresh surface, and came
-    back asking again with a WIDER list (International Laboratories, Mylan Lab) because
-    "laboratories" now matched on its own.
-
-    The reply must be nothing BUT the option's name — every word it contains has to appear
-    in that option. "Abbott Laboratories" chooses; "what about Abbott Laboratories'
-    shortages" carries words the option does not have, so it stays a question for the gate.
-    And a reply matching several options chooses none: "Abbott" is a subset of both Abbotts,
-    which is the ambiguity we asked about in the first place.
+    WHY THE SPLIT IS HERE. The clarification is the only point where this pipeline stops and
+    waits for a person, so it is the only point that needs to survive the wait. `interrupt()`
+    suspends the graph inside the linker and `SqliteSaver` writes that suspension to
+    `data/checkpoints.sqlite` — so the reply can arrive from a different process, an hour
+    later, and continue from the node that stopped rather than starting the question again.
     """
-    words = set(re.findall(r"[a-z0-9]+", (reply or "").lower()))
-    if not words:
-        return None
-    hits = [i for i, o in enumerate(options)
-            if words <= set(re.findall(r"[a-z0-9]+", (o.get("name") or "").lower()))]
-    return hits[0] if len(hits) == 1 else None
+    gate = Gate(Claude(node="gate", trace_id=qid), doc_types=doc_types)
 
+    def gate_check(q, history):
+        try:
+            return gate.check(q, history=history)
+        except AgentError as e:
+            if session:
+                session.record(q, q, "", [], blocked=True,
+                               block_stage=e.context.get("stage", e.code))
+            raise
 
-def _apply_clarification_answer(session, gated):
-    """The user's choice, applied — or None if this turn is not an answer.
-
-    Two ways in. A reply that names exactly one option is applied deterministically, because
-    a choice we rendered as a button should not depend on a model call. Anything else — "the
-    first one", "2", "the compounding pharmacy" — is the gate's to classify, and the matching
-    rule then lives in `conversation.reply_matches_option`, which is also where the graph
-    enforces it: one definition, so the suspended path and this one cannot disagree about
-    whether a reply named the option it claims.
-    """
-    if session is None:
-        return None
-    turn = session.open_clarification()
-    if turn is None or not turn.pending:
-        return None
-    options = turn.pending.get("options") or []
-
-    i = _option_named_outright(gated.original, options)
-    if i is None:
-        if not gated.answers_clarification:
-            return None
-        i = gated.chosen_option - 1
-        if not (0 <= i < len(options)):
-            # The gate said this was an answer and then named an option that does not exist.
-            # Falling through to the linker re-asks, which is the right failure: picking one
-            # anyway would attribute the answer to a firm nobody chose.
-            return None
-        if not reply_matches_option(gated.original, options, i):
-            return None
-    return linker.Resolution.chosen(turn.pending.get("surface", ""),
-                                    options[i]["firm_id"], options[i]["name"])
+    return Conversation(gate_check,
+                        lambda mentions: linker.resolve(con, mentions),
+                        lambda st: _run_rest(st, k, session, qid, trace, con,
+                                             doc_types, started),
+                        sqlite_checkpointer())
 
 
 def answer(question: str, k: int = 8, session: Session | None = None) -> dict:
@@ -223,159 +193,44 @@ def answer(question: str, k: int = 8, session: Session | None = None) -> dict:
     turn = None
     try:
         doc_types = [r[0] for r in con.execute("SELECT DISTINCT doc_type FROM documents")]
-        # One client per node, so the model can differ where measurement says it must.
-        # See triage/llm.py NODE_MODELS.
-        llm = Claude(node="gate", trace_id=qid)
+        conv = _graph(k, session, qid, trace, con, doc_types, started)
 
-        # NODE 1 — the gate. Guardrails, scope and conversational reframing in one call.
-        # Everything after this may assume the text is in scope and SELF-CONTAINED.
-        gate = Gate(llm, doc_types=doc_types)
-        try:
-            gated = gate.check(question, history=session.history() if session else [])
-        except AgentError as e:
-            if session:
-                session.record(question, question, "", [], blocked=True,
-                               block_stage=e.context.get("stage", e.code))
-            raise
-        trace["stage"].append({"node": "gate", **gated.as_trace()})
-
-        # ANSWERING OUR OWN QUESTION. When the previous turn asked the user to choose between
-        # firms, this turn is usually the answer — and re-running the linker on "the first
-        # one" resolves nothing and asks again, forever. The choice is applied from the
-        # options the linker itself offered, which already carry the firm_id.
+        # A LangGraph thread is one RUN, not one conversation. Keying it on the session id
+        # made every turn share a thread, so a finished run's checkpoint was still there when
+        # the next question arrived — and abandoning a clarification looped forever, because
+        # the new question kept resuming the run it was trying to walk away from.
         #
-        # The gate runs BEFORE any of that, deliberately: "actually, never mind, show me
-        # shortages instead" must stay possible, and it only does while every reply passes
-        # the guardrail before anything is resumed. `conversation.py` holds the same rule as
-        # graph structure, for the path where the run is genuinely suspended.
-        answered = _apply_clarification_answer(session, gated)
-        if answered is not None:
-            resolution = answered
-            trace["stage"].append({"node": "linker", "resumed": True,
-                                   **resolution.as_trace()})
+        # So a fresh question gets a fresh thread, named by its `qid`. The only turn that
+        # reuses one is the reply to a clarification, which finds the thread recorded on the
+        # open pending row — that is precisely the run it is meant to continue.
+        pending_turn = session.open_clarification() if session else None
+        resume = (pending_turn.pending or {}).get("thread") if pending_turn else None
+
+        if resume and conv.is_paused(resume):
+            out = conv.reply(question, resume)
         else:
-            # NODE 2 — the linker. ONCE, here, from the gate's own mentions rather than from
-            # text the planner rewrote. This is also the last point where asking the user is
-            # cheap: a mention matching five firms equally well is not something to guess past.
-            resolution = linker.resolve(con, gated.mentions)
-            trace["stage"].append({"node": "linker", **resolution.as_trace()})
+            out = conv.ask(question, qid, history=session.history() if session else [])
+        trace["stage"][:0] = out.get("trace") or []
 
-        unresolved = resolution.needs_user() if answered is None else []
-        if unresolved:
-            q, options = linker.clarification_for(unresolved[0])
-            pending = {"agent": "entity_linker", "node": None,
-                       "question": q, "options": options,
-                       "surface": unresolved[0].surface,
-                       "status": unresolved[0].status}
+        if out.get("paused"):
+            p = dict(out["pending"])
+            p["thread"] = qid            # what the reply must resume
             if session:
-                # Recorded as blocked-but-pending: it stays in history precisely because the
-                # next turn is almost certainly the answer to it, and the gate resolves that
-                # reference with the same machinery it uses for "and what about its recalls".
-                session.record(question, gated.normalized, gated.question, gated.mentions,
-                               pending=pending, blocked=True, block_stage="clarify")
-            raise ClarificationNeeded(q, **pending)
+                # Written to the session as well, because the two stores answer different
+                # questions. The checkpoint holds where the RUN stopped; the session holds
+                # what was SAID, which is what the gate renders into its next prompt and what
+                # survives a corpus rebuild.
+                session.record(question, question, "", [],
+                               pending=p, blocked=True, block_stage="clarify")
+            raise ClarificationNeeded(p.get("question", ""), **p)
 
-        if session:
-            turn = session.record(question, gated.normalized, gated.question, gated.mentions)
-            if turn.closed_clarifications:
-                trace["stage"].append(
-                    {"node": "session", "closed_clarifications": turn.closed_clarifications})
+        if out.get("abandoned"):
+            # The reply asked something else entirely. That run is over — re-entering the
+            # graph inside a resume makes the next interrupt consume the same reply again —
+            # so this is a fresh turn, on a fresh thread.
+            return answer(out["question"], k=k, session=session)
 
-        # NODE 3 — the planner, and NODE 4 — execution, together, because a plan is only
-        # judged by running it.
-        #
-        # A plan can be structurally perfect and still be the wrong plan: it sends to the
-        # tables something only the documents hold, or asks for a measure the catalogue does
-        # not have. Nothing catches that before execution, and until now nothing caught it
-        # after either — `errors.py` has carried a `replan` flag since the beginning that
-        # precisely nothing read, so the first plan was always the last word.
-        #
-        # ONE retry, for the same reason the SQL agent gets one: a second failure is a
-        # different problem, and a loop that keeps replanning burns money converging on
-        # nothing. The failures are fed back verbatim so the planner is re-deciding with the
-        # evidence rather than guessing again.
-        planner = Planner(Claude(node="planner", trace_id=qid), doc_types=doc_types)
-        executor_factory = _build_executor(k, resolution, qid)
-
-        dag = ptrace = results = etrace = None
-        feedback = None
-        for attempt in range(MAX_REPLANS + 1):
-            dag, ptrace = planner.plan(gated.question, gated.mentions, feedback=feedback)
-            ptrace["attempt"] = attempt
-            if feedback:
-                ptrace["replanned_after"] = feedback
-            trace["stage"].append({"node": "planner", **ptrace})
-
-            results, etrace = executor_factory()(dag)
-            etrace["attempt"] = attempt
-            trace["stage"].append({"node": "executor", **etrace})
-
-            feedback = replan_feedback(dag, results, etrace)
-            if not feedback or attempt == MAX_REPLANS:
-                break
-
-        tables: dict[str, list[dict]] = {}
-        citations: list[dict] = []
-        plans: list[tuple[str, dict]] = []
-        # Nodes that RAN and found nothing. Not failures — the query was valid and the answer
-        # was genuinely empty — so they appear in no failure map, and synthesis used to be
-        # handed one half of a question with no sign the other half came back empty. The
-        # replan above already gets one attempt at fixing it; this is what happens when that
-        # attempt does not, and the answer has to say so rather than quietly cover half.
-        found_nothing: list[dict] = []
-        for node in dag.nodes:
-            r = results.get(node.id)
-            if r is None:
-                continue
-            if r["kind"] == "sql":
-                tables[node.id] = r["rows"]
-                plans.append((node.id, r["plan"].model_dump(mode="json")))
-            else:
-                citations += r["citations"]
-            if not (r.get("rows") if r["kind"] == "sql" else r.get("citations")):
-                found_nothing.append({"id": node.id, "kind": node.kind,
-                                      "question": node.question})
-
-        if not tables and not citations:
-            fail = etrace["failures"]
-            nid, first = next(iter(fail.items()), (None, {}))
-            msg = first.get("message") or "Nothing in the tables or the documents matched."
-            # Record WHICH agent stopped us, not just that something did. A capability gap
-            # from the SQL agent and an empty retrieval are the same "no answer" to a user
-            # and completely different problems to whoever has to fix it.
-            if session and turn is not None and nid:
-                kind = {n.id: n.kind for n in dag.nodes}.get(nid, "sql")
-                session.record(question, gated.normalized, gated.question, gated.mentions,
-                               pending={"agent": f"{kind}_agent", "node": nid,
-                                        "question": msg, "options": [],
-                                        "status": first.get("code", "E_NO_ANSWER")},
-                               blocked=True, block_stage="capability")
-            obs.log("question.done", qid=qid, ok=False, code=first.get("code", "E_NO_ANSWER"),
-                    ms=round((time.perf_counter() - started) * 1000, 1),
-                    failed_agent=nid, nodes=len(dag.nodes))
-            return {"ok": False, "code": first.get("code", "E_NO_ANSWER"),
-                    "answer": msg, "failed_agent": nid, "trace": trace}
-
-        # NODE 5 — synthesis. The model chooses what to say; every figure is substituted
-        # from executor state, so no number in the answer has passed through a model.
-        synth = Synthesizer(Claude(node="synth", trace_id=qid)).run(
-            gated.question, tables, citations, etrace["failures"], con=con,
-            resolved=resolution.resolved(), found_nothing=found_nothing)
-        trace["stage"].append({"node": "synthesizer", **synth["trace"]})
-
-        out = {"ok": True, "answer": synth["answer"], "tables": tables,
-               "citations": citations, "plans": plans, "trace": trace,
-               "route": "+".join(sorted({n.kind for n in dag.nodes}))}
-        # The one line a dashboard would chart: outcome, route, shape and wall time. Token
-        # totals stay on the per-call lines rather than being summed here, so a run that dies
-        # mid-question still leaves its cost recorded.
-        obs.log("question.done", qid=qid, ok=True, route=out["route"],
-                ms=round((time.perf_counter() - started) * 1000, 1),
-                nodes=len(dag.nodes), tables=len(tables), citations=len(citations),
-                replanned=sum(1 for st in trace["stage"] if st.get("node") == "planner") - 1)
-        if session and turn is not None:
-            session.annotate_answer(turn.ord, _summarise(out))
-        return out
+        return out["result"]
 
     except AgentError as e:
         trace["stage"].append({"node": "error", "code": e.code, "context": e.context})
@@ -393,6 +248,126 @@ def answer(question: str, k: int = 8, session: Session | None = None) -> dict:
                 "trace": trace}
     finally:
         con.close()
+
+
+def _run_rest(state, k, session, qid, trace, con, doc_types, started):
+    """Everything after the entities are known: plan, execute, synthesise.
+
+    One graph node, deliberately. There is nothing in here worth resuming into — a plan that
+    has begun executing is cheaper to re-run than to checkpoint, and the rows it produces are
+    large and re-derivable, which is why `QState` carries the resolved ids and not the
+    results.
+    """
+    question = state["question"]
+    reframed = state["reframed"]
+    mentions = state.get("mentions") or []
+    normalized = state.get("normalized") or question
+    resolved = state.get("resolved") or []
+    turn = None
+    if session:
+        turn = session.record(question, normalized, reframed, mentions)
+        if turn.closed_clarifications:
+            trace["stage"].append(
+                {"node": "session", "closed_clarifications": turn.closed_clarifications})
+
+
+    # NODE 3 — the planner, and NODE 4 — execution, together, because a plan is only
+    # judged by running it.
+    #
+    # A plan can be structurally perfect and still be the wrong plan: it sends to the
+    # tables something only the documents hold, or asks for a measure the catalogue does
+    # not have. Nothing catches that before execution, and until now nothing caught it
+    # after either — `errors.py` has carried a `replan` flag since the beginning that
+    # precisely nothing read, so the first plan was always the last word.
+    #
+    # ONE retry, for the same reason the SQL agent gets one: a second failure is a
+    # different problem, and a loop that keeps replanning burns money converging on
+    # nothing. The failures are fed back verbatim so the planner is re-deciding with the
+    # evidence rather than guessing again.
+    planner = Planner(Claude(node="planner", trace_id=qid), doc_types=doc_types)
+    executor_factory = _build_executor(k, resolved, qid)
+
+    dag = ptrace = results = etrace = None
+    feedback = None
+    for attempt in range(MAX_REPLANS + 1):
+        dag, ptrace = planner.plan(reframed, mentions, feedback=feedback)
+        ptrace["attempt"] = attempt
+        if feedback:
+            ptrace["replanned_after"] = feedback
+        trace["stage"].append({"node": "planner", **ptrace})
+
+        results, etrace = executor_factory()(dag)
+        etrace["attempt"] = attempt
+        trace["stage"].append({"node": "executor", **etrace})
+
+        feedback = replan_feedback(dag, results, etrace)
+        if not feedback or attempt == MAX_REPLANS:
+            break
+
+    tables: dict[str, list[dict]] = {}
+    citations: list[dict] = []
+    plans: list[tuple[str, dict]] = []
+    # Nodes that RAN and found nothing. Not failures — the query was valid and the answer
+    # was genuinely empty — so they appear in no failure map, and synthesis used to be
+    # handed one half of a question with no sign the other half came back empty. The
+    # replan above already gets one attempt at fixing it; this is what happens when that
+    # attempt does not, and the answer has to say so rather than quietly cover half.
+    found_nothing: list[dict] = []
+    for node in dag.nodes:
+        r = results.get(node.id)
+        if r is None:
+            continue
+        if r["kind"] == "sql":
+            tables[node.id] = r["rows"]
+            plans.append((node.id, r["plan"].model_dump(mode="json")))
+        else:
+            citations += r["citations"]
+        if not (r.get("rows") if r["kind"] == "sql" else r.get("citations")):
+            found_nothing.append({"id": node.id, "kind": node.kind,
+                                  "question": node.question})
+
+    if not tables and not citations:
+        fail = etrace["failures"]
+        nid, first = next(iter(fail.items()), (None, {}))
+        msg = first.get("message") or "Nothing in the tables or the documents matched."
+        # Record WHICH agent stopped us, not just that something did. A capability gap
+        # from the SQL agent and an empty retrieval are the same "no answer" to a user
+        # and completely different problems to whoever has to fix it.
+        if session and turn is not None and nid:
+            kind = {n.id: n.kind for n in dag.nodes}.get(nid, "sql")
+            session.record(question, normalized, reframed, mentions,
+                           pending={"agent": f"{kind}_agent", "node": nid,
+                                    "question": msg, "options": [],
+                                    "status": first.get("code", "E_NO_ANSWER")},
+                           blocked=True, block_stage="capability")
+        obs.log("question.done", qid=qid, ok=False, code=first.get("code", "E_NO_ANSWER"),
+                ms=round((time.perf_counter() - started) * 1000, 1),
+                failed_agent=nid, nodes=len(dag.nodes))
+        return {"ok": False, "code": first.get("code", "E_NO_ANSWER"),
+                "answer": msg, "failed_agent": nid, "trace": trace}
+
+    # NODE 5 — synthesis. The model chooses what to say; every figure is substituted
+    # from executor state, so no number in the answer has passed through a model.
+    synth = Synthesizer(Claude(node="synth", trace_id=qid)).run(
+        reframed, tables, citations, etrace["failures"], con=con,
+        resolved=resolved, found_nothing=found_nothing)
+    trace["stage"].append({"node": "synthesizer", **synth["trace"]})
+
+    out = {"ok": True, "answer": synth["answer"], "tables": tables,
+           "citations": citations, "plans": plans, "trace": trace,
+           "route": "+".join(sorted({n.kind for n in dag.nodes}))}
+    # The one line a dashboard would chart: outcome, route, shape and wall time. Token
+    # totals stay on the per-call lines rather than being summed here, so a run that dies
+    # mid-question still leaves its cost recorded.
+    obs.log("question.done", qid=qid, ok=True, route=out["route"],
+            ms=round((time.perf_counter() - started) * 1000, 1),
+            nodes=len(dag.nodes), tables=len(tables), citations=len(citations),
+            replanned=sum(1 for st in trace["stage"] if st.get("node") == "planner") - 1)
+    if session and turn is not None:
+        session.annotate_answer(turn.ord, _summarise(out))
+    return out
+
+
 
 
 def _summarise(res: dict, limit: int = 200) -> str:
